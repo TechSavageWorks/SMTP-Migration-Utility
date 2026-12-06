@@ -118,12 +118,16 @@ jobs:
           "VERSION_NOW=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "VERSION_NEXT=$next" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Hand both builds to the window test
+        # src/app goes too: the package test compares the embedded scripts byte
+        # for byte with the source they were built from, and line endings in a
+        # checkout depend on the machine's git settings.
         uses: actions/upload-artifact@v4
         with:
           name: package-test-builds
           path: |
             dist/SmtpMigrationUtility.exe
             dist-next/SmtpMigrationUtility.exe
+            src/app/
           if-no-files-found: error
           retention-days: 1
       - name: Upload the unsigned test build
@@ -145,7 +149,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Get the builds
+      - name: Get the builds and the exact source they embed
         uses: actions/download-artifact@v4
         with:
           name: package-test-builds
