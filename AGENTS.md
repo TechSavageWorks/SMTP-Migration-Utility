@@ -85,6 +85,7 @@ Root allowlist (enforced by `scripts/check_layout.py` in CI): `README.md`, `AGEN
 ## Gotchas
 
 - Windows PowerShell 5.1 with `$ErrorActionPreference = 'Stop'` turns any stderr line from a native tool (`gh`, `git`, `az`, `sign`) into a terminating error, even with `2>$null`. Workflow steps set `'Continue'` and check `$LASTEXITCODE`. A step also fails with the last native command's exit code, so a step whose last native call may expectedly fail ends with `exit 0`.
+- Never `Install-Module` in a workflow: on the self-hosted Windows runners (service accounts, no interactive host, no NuGet provider) PowerShellGet's NuGet bootstrap prompt fails with a NullReferenceException. `scripts/install-pester.ps1` downloads the pinned Pester from the PowerShell Gallery into the runner tool cache and prints the manifest path to import.
 - Objects from `New-Object` stored into an `object`-typed slot (for example `ResourceDictionary`) stay wrapped in a PSObject; WPF then sees text. Store `$x.PSObject.BaseObject`.
 - `@()` around a `List[object]` made with `New-Object` (directly or read back from a hashtable) throws "Argument types do not match" in Windows PowerShell 5.1 and PowerShell 7. Store `.ToArray()` where a caller will wrap it in `@()` (1.2.0's fix buttons on "Show who has it" did not appear because of this).
 - A method that returns a value (for example `Dispatcher.Invoke`) inside a callback adds that value to the calling function's output. Discard it with `[void]` or `$null =`.

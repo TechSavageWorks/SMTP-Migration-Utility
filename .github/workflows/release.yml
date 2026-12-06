@@ -98,8 +98,10 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'  # native tools write to stderr; exit codes are checked
-          Install-Module Pester -RequiredVersion 5.6.1 -Force -SkipPublisherCheck -Scope CurrentUser
-          Import-Module Pester -RequiredVersion 5.6.1
+          # Not Install-Module: on the self-hosted runners it stops at the NuGet bootstrap prompt.
+          $pester = & .\scripts\install-pester.ps1 -Version 5.6.1
+          if (-not $pester) { throw 'Pester 5.6.1 could not be installed' }
+          Import-Module $pester -Force -ErrorAction Stop
           $cfg = New-PesterConfiguration; $cfg.Run.Path = '.\tests'; $cfg.Run.Exit = $true
           Invoke-Pester -Configuration $cfg
           powershell -NoProfile -ExecutionPolicy Bypass -File .\src\app\SelfTest\Invoke-SelfTest.ps1
