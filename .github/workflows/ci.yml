@@ -117,6 +117,45 @@ jobs:
           .\scripts\build.ps1 -Version $next -OutputDir dist-next
           "VERSION_NOW=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "VERSION_NEXT=$next" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Hand both builds to the window test
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-test-builds
+          path: |
+            dist/SmtpMigrationUtility.exe
+            dist-next/SmtpMigrationUtility.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload the unsigned test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-test-build
+          path: dist/SmtpMigrationUtility.exe
+          retention-days: 7
+
+  window-test:
+    # The package test opens the real window, moves the real mouse and takes
+    # screenshots, so it needs an interactive desktop. The self-hosted runners
+    # run as services without one (screen 1024 x 768, mouse clicks never
+    # arrive), so this job stays on GitHub-hosted Windows, like NoCap's
+    # desktop self-test. The build it tests comes from the job above.
+    name: Package and window test
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the builds
+        uses: actions/download-artifact@v4
+        with:
+          name: package-test-builds
+      - name: Versions under test
+        shell: powershell
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          $p = $v.Split('.'); $next = "$($p[0]).$($p[1]).$([int]$p[2] + 1)"
+          "VERSION_NOW=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "VERSION_NEXT=$next" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Screen size for the window test (it checks the layout at 1280 x 768)
         shell: powershell
         run: |
@@ -147,9 +186,3 @@ jobs:
             Write-Output "END-PNG $($f.Name)"
             Write-Output '::endgroup::'
           }
-      - name: Upload the unsigned test build
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-test-build
-          path: dist/SmtpMigrationUtility.exe
-          retention-days: 7
