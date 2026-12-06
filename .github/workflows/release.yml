@@ -58,6 +58,9 @@ jobs:
           go-version: '1.20.14'
           cache: false
 
+      - name: Set up Python (no installer or admin rights needed)
+        shell: powershell
+        run: .\scripts\install-python.ps1 -Version 3.12.10 -Sha256 0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8
       - name: Resolve the version and refuse to overwrite anything
         id: version
         shell: powershell
