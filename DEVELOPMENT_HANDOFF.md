@@ -113,6 +113,7 @@ Never re-run a row above on unchanged files; add a row when something new is ver
 - **No browser test runner:** the app is WPF, not HTML. The shared standard's browser-test items for the update UI are covered by `--smoke-test` (real window, progress value 46, focus kept during progress, release notes with an `<img onerror>` line rendered as plain text) and the screenshots it captures, run by `tests/Test-Package.ps1`.
 - The app icon's master is `src/app/Assets/app-icon.svg`; the README shows `docs/images/icon.png` (see AGENTS.md for regenerating both).
 - No license file yet; the README has no License section until the owner chooses one.
+- 2026-12-06: the README moved to the shared showcase layout (feature tiles, 2x2 screenshots, Download table, collapsible walkthroughs) and `docs/REPOSITORY_STANDARDS.md` was replaced with the new shared copy. Docs-only: no version bump or release. The README logo stays `docs/images/icon.png` (this file and AGENTS.md win over the standard's `logo.png`).
 
 ## Task history and approvals
 
