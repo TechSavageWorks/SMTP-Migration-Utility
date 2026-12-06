@@ -88,11 +88,16 @@ jobs:
         with:
           go-version: '1.20.14'
           cache: false
+      - name: Set up Python (no installer or admin rights needed)
+        shell: powershell
+        run: .\scripts\install-python.ps1 -Version 3.12.10 -Sha256 0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8
       - name: Pester tests (Windows PowerShell 5.1)
         shell: powershell
         run: |
-          Install-Module Pester -RequiredVersion 5.6.1 -Force -SkipPublisherCheck -Scope CurrentUser
-          Import-Module Pester -RequiredVersion 5.6.1
+          # Not Install-Module: on the self-hosted runners it stops at the NuGet bootstrap prompt.
+          $pester = & .\scripts\install-pester.ps1 -Version 5.6.1
+          if (-not $pester) { throw 'Pester 5.6.1 could not be installed' }
+          Import-Module $pester -Force -ErrorAction Stop
           $cfg = New-PesterConfiguration
           $cfg.Run.Path = '.\tests'
           $cfg.Run.Exit = $true
@@ -110,6 +115,49 @@ jobs:
           $p = $v.Split('.'); $next = "$($p[0]).$($p[1]).$([int]$p[2] + 1)"
           .\scripts\build.ps1 -Version $v -OutputDir dist
           .\scripts\build.ps1 -Version $next -OutputDir dist-next
+          "VERSION_NOW=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "VERSION_NEXT=$next" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Hand both builds to the window test
+        # src/app goes too: the package test compares the embedded scripts byte
+        # for byte with the source they were built from, and line endings in a
+        # checkout depend on the machine's git settings.
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-test-builds
+          path: |
+            dist/SmtpMigrationUtility.exe
+            dist-next/SmtpMigrationUtility.exe
+            src/app/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload the unsigned test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-test-build
+          path: dist/SmtpMigrationUtility.exe
+          retention-days: 7
+
+  window-test:
+    # The package test opens the real window, moves the real mouse and takes
+    # screenshots, so it needs an interactive desktop. The self-hosted runners
+    # run as services without one (screen 1024 x 768, mouse clicks never
+    # arrive), so this job stays on GitHub-hosted Windows, like NoCap's
+    # desktop self-test. The build it tests comes from the job above.
+    name: Package and window test
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the builds and the exact source they embed
+        uses: actions/download-artifact@v4
+        with:
+          name: package-test-builds
+      - name: Versions under test
+        shell: powershell
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          $p = $v.Split('.'); $next = "$($p[0]).$($p[1]).$([int]$p[2] + 1)"
           "VERSION_NOW=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "VERSION_NEXT=$next" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Screen size for the window test (it checks the layout at 1280 x 768)
@@ -142,9 +190,3 @@ jobs:
             Write-Output "END-PNG $($f.Name)"
             Write-Output '::endgroup::'
           }
-      - name: Upload the unsigned test build
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-test-build
-          path: dist/SmtpMigrationUtility.exe
-          retention-days: 7

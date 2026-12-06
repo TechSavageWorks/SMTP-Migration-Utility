@@ -58,6 +58,9 @@ jobs:
           go-version: '1.20.14'
           cache: false
 
+      - name: Set up Python (no installer or admin rights needed)
+        shell: powershell
+        run: .\scripts\install-python.ps1 -Version 3.12.10 -Sha256 0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8
       - name: Resolve the version and refuse to overwrite anything
         id: version
         shell: powershell
@@ -98,8 +101,10 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'  # native tools write to stderr; exit codes are checked
-          Install-Module Pester -RequiredVersion 5.6.1 -Force -SkipPublisherCheck -Scope CurrentUser
-          Import-Module Pester -RequiredVersion 5.6.1
+          # Not Install-Module: on the self-hosted runners it stops at the NuGet bootstrap prompt.
+          $pester = & .\scripts\install-pester.ps1 -Version 5.6.1
+          if (-not $pester) { throw 'Pester 5.6.1 could not be installed' }
+          Import-Module $pester -Force -ErrorAction Stop
           $cfg = New-PesterConfiguration; $cfg.Run.Path = '.\tests'; $cfg.Run.Exit = $true
           Invoke-Pester -Configuration $cfg
           powershell -NoProfile -ExecutionPolicy Bypass -File .\src\app\SelfTest\Invoke-SelfTest.ps1
