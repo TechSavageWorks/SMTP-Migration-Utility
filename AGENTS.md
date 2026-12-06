@@ -105,3 +105,7 @@ Routine progress stays short. Use exactly two bold markers, and nowhere else:
 
 - **⚠️ ACTION NEEDED: ...** when the owner must do something (approval, credentials, a check on their machine): say exactly what, where, what to report back and what is blocked; one per line; repeat until answered.
 - **🚀 PUBLISHED: SMTP Migration Utility X.Y.Z is live** once a release and its assets are verified, with the link.
+
+## Cloud agent handoffs
+
+For Claude Code and Codex Cloud, follow the [shared handoff standard](https://github.com/TechSavageWorks/.github/blob/main/docs/CROSS_AGENT_HANDOFF.md). Record approved project scope in the issue or draft PR before editing. Push small, reviewed checkpoints during the work and before long builds; include actual test results, blockers, and the next step. Have one writer per task branch, and preserve this repository’s existing release rules. The GitHub checkpoint captures pushed work only.
