@@ -432,7 +432,7 @@ function Export-SmtpMigrationReviewWorkbook {
                 if (-not $inventory[$key].UPN) { $inventory[$key].UPN = $upn }
                 continue
             }
-            $inventory[$key] = [pscustomobject]@{ Key=$key; Name=$name; Email=$email; UPN=$upn; Type=$type; Group=($type -eq 'Group' -or [bool](Get-MigString $r 'GroupType')); Authority=$authority; Sources=$source }
+            $inventory[$key] = [pscustomobject]@{ Key=$key; Name=$name; Email=$email; UPN=$upn; Type=$type; Group=($type -eq 'Group' -or [bool](Get-MigString $r 'GroupType')); Authority=$authority; Sources=$source; Aliases=(Get-MigString $r 'Aliases'); Enabled=(Get-MigString $r 'Enabled') }
         }
     }
     $users = New-Object System.Collections.ArrayList
@@ -441,7 +441,7 @@ function Export-SmtpMigrationReviewWorkbook {
         $email = ''; $upn = ''
         if ($item.Email -like "*@$old") { $email = $item.Email.Substring(0,$item.Email.LastIndexOf('@')) + '@' + $new }
         if ($item.UPN -like "*@$old") { $upn = $item.UPN.Substring(0,$item.UPN.LastIndexOf('@')) + '@' + $new }
-        if ((-not $email -and -not $upn) -or $item.Type -eq 'Contact') { continue }
+        if ($item.Type -eq 'Contact') { continue }
         $note = ''
         foreach ($address in @($email,$upn)) {
             if ($address -and $owners.ContainsKey($address) -and @($owners[$address].Keys | Where-Object { $_ -ne $item.Key }).Count) {
@@ -449,16 +449,16 @@ function Export-SmtpMigrationReviewWorkbook {
             }
         }
         $dir = $(if ($item.Authority -eq 'AD') { 'Active Directory' } else { 'Cloud only' })
-        $mailDecision = $(if ($email) { 'Review' } else { 'N/A' })
+        $mailDecision = $(if ($email) { 'Needs Review' } else { 'N/A' })
         if ($item.Group) {
-            [void]$groups.Add(@($item.Name,$item.Type,$dir,$item.Email,$email,$mailDecision,$item.Sources,$note))
+            [void]$groups.Add(@($item.Name,$item.Type,$dir,$item.Email,$email,$mailDecision,$item.Sources,$note,'',$item.Aliases))
         }
         else {
-            $upnDecision = $(if ($upn) { 'Review' } else { 'N/A' })
-            [void]$users.Add(@($item.Name,$dir,$item.Email,$email,$mailDecision,$item.UPN,$upn,$upnDecision,$item.Sources,$note))
+            $upnDecision = $(if ($upn) { 'Needs Review' } else { 'N/A' })
+            [void]$users.Add(@($item.Name,$dir,$item.Email,$email,$mailDecision,$item.UPN,$upn,$upnDecision,$item.Sources,$note,'',$item.Aliases,$item.Enabled,$item.Type))
         }
     }
-    $groupSheet = @{ Headings=@('Group Name','Group Type','Directory Source','Current Primary Email','Proposed Primary Email','Email Domain Update','Discovery Sources','Review Notes'); Rows=$groups.ToArray() }
-    $headings = @('Display Name','Directory Source','Current Primary Email','Proposed Primary Email','Email Domain Update','Current UPN','Proposed UPN','UPN Update','Discovery Sources','Review Notes')
+    $groupSheet = @{ Headings=@('Group Name','Group Type','Directory Source','Current Primary Email','Proposed Primary Email','Email Domain Update','Discovery Sources','Review Notes','Client Notes','Existing SMTP Aliases'); Rows=$groups.ToArray() }
+    $headings = @('Display Name','Directory Source','Current Primary Email','Proposed Primary Email','Email Domain Update','Current UPN','Proposed UPN','UPN Update','Discovery Sources','Review Notes','Client Notes','Existing SMTP Aliases','Account Enabled','Object Type')
     Write-MigXlsxFile -Path $Path -Title 'Domain Migration Review' -Meta "Review $old to $new. Enter Yes or No for each proposed change. Sources: $($sources -join ', ')." -Headings $headings -Rows $users.ToArray() -GroupSheet $groupSheet
 }
