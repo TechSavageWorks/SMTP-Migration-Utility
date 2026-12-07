@@ -17,7 +17,7 @@ Describe 'Generate a discovery review workbook' {
             $entry = $zip.GetEntry('xl/worksheets/sheet1.xml')
             $reader = New-Object IO.StreamReader($entry.Open())
             try { [xml]$xml = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            $cell = $xml.SelectSingleNode("//*[local-name()='c' and @r='E$($user.Row)']//*[local-name()='t']")
+            $cell = $xml.SelectSingleNode("//*[local-name()='c' and @r='A$($user.Row)']//*[local-name()='t']")
             $cell.InnerText = 'Yes'
             $entry.Delete()
             $stream = $zip.CreateEntry('xl/worksheets/sheet1.xml').Open()

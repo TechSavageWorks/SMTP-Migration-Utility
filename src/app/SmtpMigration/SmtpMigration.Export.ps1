@@ -75,24 +75,46 @@ function Write-MigXlsxFile {
         if ($Style) { $styleAttr = ' s="' + $Style + '"' }
         return '<c r="' + $Ref + '" t="inlineStr"' + $styleAttr + '><is><t xml:space="preserve">' + (ConvertTo-MigXmlText $Text) + '</t></is></c>'
     }
+    $review = $SheetOnly -or $null -ne $GroupSheet
+    $headerRow = 1
+    if ($review) { $headerRow = 5 }
     $count = @($Headings).Count
     $widths = New-Object 'System.Collections.Generic.List[int]'
     for ($c = 0; $c -lt $count; $c++) { $widths.Add([Math]::Min(60, [Math]::Max(8, ([string]$Headings[$c]).Length + 4))) }
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append('<row r="1">')
-    for ($c = 0; $c -lt $count; $c++) { [void]$sb.Append((& $cellText "$(ConvertTo-MigXlsxColumnName ($c + 1))1" ([string]$Headings[$c]) 1)) }
+    if ($review) {
+        $caption = $(if ($SheetOnly) { 'Groups Review' } else { 'Users Review' })
+        foreach ($band in @(@(1,$caption,2,36),@(2,$Meta,3,27),@(3,'Choose Yes or No for each proposed change. Use Client Notes to explain exceptions.',3,27))) {
+            [void]$sb.Append(('<row r="{0}" ht="{1}" customHeight="1">{2}</row>' -f $band[0],$band[3],(& $cellText ('A'+$band[0]) $band[1] $band[2])))
+        }
+    }
+    if ($review) { [void]$sb.Append('<row r="5" ht="29" customHeight="1">') }
+    else { [void]$sb.Append('<row r="1">') }
+    for ($c = 0; $c -lt $count; $c++) { [void]$sb.Append((& $cellText "$(ConvertTo-MigXlsxColumnName ($c + 1))$headerRow" ([string]$Headings[$c]) 1)) }
     [void]$sb.Append('</row>')
-    $n = 1
+    $n = $headerRow
     foreach ($row in @($Rows)) {
         $n++
         [void]$sb.Append("<row r=`"$n`">")
         for ($c = 0; $c -lt $count; $c++) {
             $v = [string]@($row)[$c]
-            if ($v -eq '') { continue }
+            $style = 0
+            if ($review) {
+                $style = $(if ($n % 2) { 5 } else { 4 })
+                if ($Headings[$c] -in @('Email Domain Update','UPN Update','Client Notes')) { $style = 6 }
+                elseif ($Headings[$c] -like 'Proposed*') { $style = 7 }
+            }
+            if ($v -eq '' -and -not $style) { continue }
             if ($v.Length + 2 -gt $widths[$c]) { $widths[$c] = [Math]::Min(60, $v.Length + 2) }
-            [void]$sb.Append((& $cellText "$(ConvertTo-MigXlsxColumnName ($c + 1))$n" $v 0))
+            [void]$sb.Append((& $cellText "$(ConvertTo-MigXlsxColumnName ($c + 1))$n" $v $style))
         }
         [void]$sb.Append('</row>')
+    }
+    if ($review) {
+        for ($c = 0; $c -lt $count; $c++) {
+            if ($Headings[$c] -eq 'Client Notes') { $widths[$c] = 32 }
+            elseif ($Headings[$c] -like '*Update') { $widths[$c] = [Math]::Max(18,$widths[$c]) }
+        }
     }
     $cols = New-Object System.Text.StringBuilder
     for ($c = 0; $c -lt $count; $c++) { [void]$cols.Append("<col min=`"$($c + 1)`" max=`"$($c + 1)`" width=`"$($widths[$c])`" customWidth=`"1`"/>") }
@@ -101,15 +123,28 @@ function Write-MigXlsxFile {
         '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
         "<cols>$($cols.ToString())</cols><sheetData>$($sb.ToString())</sheetData><autoFilter ref=`"A1:$last`"/></worksheet>"
 
-    if (($SheetOnly -or $GroupSheet) -and $n -gt 1) {
+    if ($review) {
+        $edge = ConvertTo-MigXlsxColumnName $count
+        $merges = '<mergeCells count="3"><mergeCell ref="A1:'+ $edge +'1"/><mergeCell ref="A2:'+ $edge +'2"/><mergeCell ref="A3:'+ $edge +'3"/></mergeCells>'
+        $sheet1 = $sheet1.Replace('ySplit="1" topLeftCell="A2"', 'xSplit="3" ySplit="5" topLeftCell="D6"').Replace('activePane="bottomLeft"', 'activePane="bottomRight"').Replace('ref="A1:', 'ref="A5:').Replace('</worksheet>', $merges + '</worksheet>').Replace('<sheetView workbookViewId="0">','<sheetView workbookViewId="0" showGridLines="0">')
+    }
+    if ($review -and $n -gt $headerRow) {
         $validation = ''
+        $conditional = ''
         foreach ($heading in @('Email Domain Update','UPN Update')) {
             $index = [array]::IndexOf($Headings,$heading)
             if ($index -lt 0) { continue }
             $column = ConvertTo-MigXlsxColumnName ($index + 1)
-            $validation += '<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="' + $column + '2:' + $column + $n + '"><formula1>"Yes,No,Needs Review,N/A"</formula1></dataValidation>'
+            $conditional += '<conditionalFormatting sqref="'+$column+'6:'+$column+$n+'">'
+            $j = 0
+            foreach ($state in @('Yes','No','Needs Review')) {
+                $conditional += '<cfRule type="cellIs" dxfId="'+$j+'" priority="'+(1 + $index * 3 + $j)+'" operator="equal"><formula>"'+$state+'"</formula></cfRule>'
+                $j++
+            }
+            $conditional += '</conditionalFormatting>'
+            $validation += '<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="' + $column + '6:' + $column + $n + '"><formula1>"Yes,No,Needs Review,N/A"</formula1></dataValidation>'
         }
-        $sheet1 = $sheet1.Replace('</worksheet>', '<dataValidations>' + $validation + '</dataValidations></worksheet>')
+        $sheet1 = $sheet1.Replace('</worksheet>', $conditional + '<dataValidations>' + $validation + '</dataValidations></worksheet>')
     }
     if ($SheetOnly) { return $sheet1 }
 
@@ -142,18 +177,51 @@ function Write-MigXlsxFile {
         @{ Name = 'xl/worksheets/sheet2.xml'; Text = $sheet2 }
     )
     if ($GroupSheet) {
-        $groupXml = Write-MigXlsxFile -Path $Path -Headings $GroupSheet.Headings -Rows $GroupSheet.Rows -SheetOnly
-        $summary = ''
-        $rowNumber = 4
-        foreach ($decision in @('Yes','No','Needs Review','N/A')) {
-            $rowNumber++
-            $summary += '<row r="' + $rowNumber + '">' + (& $cellText ('A' + $rowNumber) $decision 1)
-            $summary += '<c r="B' + $rowNumber + '"><f>COUNTIF(&apos;Users Review&apos;!E:E,"' + $decision + '")+COUNTIF(&apos;Groups Review&apos;!F:F,"' + $decision + '")</f></c>'
-            $summary += '<c r="C' + $rowNumber + '"><f>COUNTIF(&apos;Users Review&apos;!H:H,"' + $decision + '")</f></c></row>'
+        $groupXml = Write-MigXlsxFile -Path $Path -Meta $Meta -Headings $GroupSheet.Headings -Rows $GroupSheet.Rows -SheetOnly
+        $summary = New-Object Text.StringBuilder
+        $addSummaryRow = {
+            param($Number,$Cells,$Height)
+            [void]$summary.Append(('<row r="{0}" ht="{1}" customHeight="1">{2}</row>' -f $Number,$Height,($Cells -join '')))
         }
-        $header = '<row r="4">' + (& $cellText 'A4' 'Selection' 1) + (& $cellText 'B4' 'Email decisions' 1) + (& $cellText 'C4' 'Sign-in decisions' 1) + '</row>'
-        $parts[6].Text = $parts[6].Text.Replace('</sheetData>', $header + $summary + '</sheetData>')
-        $parts[2].Text = $parts[2].Text.Replace('name="About"', 'name="Review Summary"')
+        & $addSummaryRow 1 (& $cellText 'A1' 'Domain Migration | Client Review' 2) 42
+        & $addSummaryRow 2 (& $cellText 'A2' $Meta 3) 32
+        & $addSummaryRow 4 @((& $cellText 'A4' 'Source inventory' 1),(& $cellText 'B4' 'Recipients' 1),(& $cellText 'D4' 'Client decision' 1),(& $cellText 'E4' 'Email address' 1),(& $cellText 'F4' 'Sign-in name' 1)) 30
+        $labels = @('Users','Groups','Total recipients','Managed in AD','Cloud only')
+        $adCount = @($Rows | Where-Object { $_[8] -eq 'Active Directory' }).Count + @($GroupSheet.Rows | Where-Object { $_[6] -eq 'Active Directory' }).Count
+        $total = $Rows.Count + $GroupSheet.Rows.Count
+        $totals = @($Rows.Count,$GroupSheet.Rows.Count,$total,$adCount,($total-$adCount))
+        $choices = @('Yes','No','Needs Review','N/A')
+        for ($i=0; $i -lt $labels.Count; $i++) {
+            $n = 5 + $i
+            $cells = @((& $cellText "A$n" $labels[$i] 4),('<c r="B{0}" s="7"><v>{1}</v></c>' -f $n,$totals[$i]))
+            if ($i -lt $choices.Count) {
+                $cells += & $cellText "D$n" $choices[$i] 6
+                $cells += '<c r="E'+$n+'" s="4"><f>COUNTIF(&apos;Users Review&apos;!A:A,D'+$n+')+COUNTIF(&apos;Groups Review&apos;!A:A,D'+$n+')</f></c>'
+                $cells += '<c r="F'+$n+'" s="4"><f>COUNTIF(&apos;Users Review&apos;!B:B,D'+$n+')</f></c>'
+            }
+            & $addSummaryRow $n $cells 24
+        }
+        & $addSummaryRow 11 (& $cellText 'A11' 'Completing your review' 1) 30
+        & $addSummaryRow 12 (& $cellText 'A12' '1. Open Users Review. Review each proposed email address and sign-in name separately.' 4) 29
+        & $addSummaryRow 13 (& $cellText 'A13' '2. Open Groups Review. Choose Yes or No for each proposed group email change.' 5) 29
+        & $addSummaryRow 14 (& $cellText 'A14' '3. Explain exceptions in Client Notes. Save the workbook and return it to your migration contact.' 4) 29
+        $parts[6].Text = $x + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="28" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="4" customWidth="1"/><col min="4" max="6" width="22" customWidth="1"/></cols><sheetData>'+ $summary.ToString() +'</sheetData><mergeCells count="6"><mergeCell ref="A1:F1"/><mergeCell ref="A2:F2"/><mergeCell ref="A11:F11"/><mergeCell ref="A12:F12"/><mergeCell ref="A13:F13"/><mergeCell ref="A14:F14"/></mergeCells></worksheet>'
+        $parts[2].Text = $parts[2].Text.Replace('<sheet name="Report" sheetId="1" r:id="rId1"/><sheet name="About" sheetId="2" r:id="rId2"/>','<sheet name="Project Review Summary" sheetId="2" r:id="rId2"/><sheet name="Report" sheetId="1" r:id="rId1"/>')
+        $fonts = '<fonts count="3"><font><sz val="11"/><name val="Calibri"/><color rgb="FF20354D"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFFFFFFF"/></font><font><b/><sz val="19"/><name val="Calibri"/><color rgb="FFFFFFFF"/></font></fonts>'
+        $fills = '<fills count="8"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+        foreach ($color in @('183653','176D75','F1F5F9','FFFFFF','FFF3CC','E2F3EE')) {
+            $fills += '<fill><patternFill patternType="solid"><fgColor rgb="FF'+$color+'"/><bgColor indexed="64"/></patternFill></fill>'
+        }
+        $formats = '<cellXfs count="8">'
+        foreach ($pair in @(@(0,0),@(1,3),@(2,2),@(1,2),@(0,5),@(0,4),@(0,6),@(0,7))) {
+            $formats += '<xf numFmtId="0" fontId="'+$pair[0]+'" fillId="'+$pair[1]+'" borderId="0" xfId="0" applyFill="1" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+        }
+        $parts[4].Text = ($styles -replace '<fonts.*?</fonts>',$fonts -replace '<fills.*?</fills>',($fills+'</fills>') -replace '<cellXfs.*?</cellXfs>',($formats+'</cellXfs>'))
+        $dxfs = '<dxfs count="3">'
+        foreach ($color in @('CDEBD8','E3E9F1','FFE4A6')) {
+            $dxfs += '<dxf><fill><patternFill patternType="solid"><fgColor rgb="FF'+$color+'"/><bgColor rgb="FF'+$color+'"/></patternFill></fill></dxf>'
+        }
+        $parts[4].Text = $parts[4].Text.Replace('</styleSheet>', $dxfs + '</dxfs></styleSheet>')
         $parts[0].Text = $parts[0].Text.Replace('</Types>', '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
         $parts[2].Text = $parts[2].Text.Replace('name="Report"', 'name="Users Review"').Replace('</sheets>', '<sheet name="Groups Review" sheetId="3" r:id="rId4"/></sheets>')
         $parts[3].Text = $parts[3].Text.Replace('</Relationships>', '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>')

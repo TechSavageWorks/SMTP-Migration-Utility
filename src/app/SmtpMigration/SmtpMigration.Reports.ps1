@@ -272,7 +272,7 @@ function Get-MigOuFromDn {
 # Active Directory reports
 # =============================================================================
 
-$script:AdReportProperties = @('displayName', 'userAccountControl', 'lastLogonTimestamp', 'whenCreated', 'givenName', 'sn')
+$script:AdReportProperties = @('displayName', 'userAccountControl', 'lastLogonTimestamp', 'whenCreated', 'givenName', 'sn', 'department', 'title')
 
 function Get-MigAdReportObjects {
     param([Parameter(Mandatory = $true)][string]$Filter, [string]$SearchBase)
@@ -326,6 +326,8 @@ function ConvertTo-MigAdReportRow {
         ObjectType          = $(if ($class) { (Get-Culture).TextInfo.ToTitleCase($class) } else { '' })
         Name                = Get-MigString $Object 'Name'
         DisplayName         = ConvertTo-MigText (Get-MigAdExtra $Object 'displayName')
+        Department          = ConvertTo-MigText (Get-MigAdExtra $Object 'department')
+        JobTitle            = ConvertTo-MigText (Get-MigAdExtra $Object 'title')
         SamAccountName      = Get-MigString $Object 'sAMAccountName'
         Enabled             = $enabled
         PrimarySMTP         = $primary -join '; '
