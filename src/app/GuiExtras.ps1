@@ -3102,8 +3102,14 @@ function Use-WorkbookList {
     $ui.UpnModeBox.IsEnabled = [bool]$ui.UpdateUpnBox.IsChecked
     $ui.UseCsvRadio.IsChecked = $true
     $ui.CsvBox.Text = [string]$List.File
-    $ui.Tabs.SelectedIndex = 0
-    Write-Log "Workbook list loaded: $($List.Label), $($List.Count) row(s). Connect to that directory and run the check. Nothing is changed until you apply."
+    Clear-Plan
+    Update-ApplyState
+    $state.LoadedWorkbookList = $List
+    $ui.PreflightButton.Content = 'Step 4: Check workbook offline'
+    $ui.LiveWorkbookCheckButton.Visibility = 'Visible'
+    $ui.Tabs.SelectedIndex = 1
+    Set-Status "Loaded $($List.Count) workbook rows. Check workbook offline to review them on this computer."
+    Write-Log "Workbook list loaded: $($List.Label). Use Check live directory when ready for preflight."
 }
 
 function Show-WorkbookImport {
@@ -3112,7 +3118,7 @@ function Show-WorkbookImport {
     param($Result, [switch]$NoShow)
     $d = New-DialogWindow -Title 'Review workbook' -Width 780 -Height 640
     $c = $Result.Counts
-    $top = New-DialogHeading -Title 'Review workbook' -Intro "$($c.Rows) row(s) read: $($c.Yes) marked Yes, $($c.No) marked No, $($c.NotApplicable) with nothing to change, $($c.NotImported) to look at. Only rows marked Yes are in the lists below. Reading the workbook needs no connection, so it can be reviewed on any computer; to go on, load a list, connect to the directory it names, and run the check as usual."
+    $top = New-DialogHeading -Title 'Review workbook' -Intro "$($c.Rows) row(s) read: $($c.Yes) marked Yes, $($c.No) marked No, $($c.NotApplicable) with nothing to change, $($c.NotImported) to look at. Choose Check whole workbook offline to review all rows together, or load an approved list to check that batch offline. A live directory check is required before Apply."
     $top.Children[1].TextWrapping = 'Wrap'
 
     $scroll = New-Object System.Windows.Controls.ScrollViewer
@@ -3135,7 +3141,7 @@ function Show-WorkbookImport {
         $card.Card.Margin = '0,0,0,10'
         $row = New-Object System.Windows.Controls.DockPanel
         $load = New-DialogButton 'Load this list' -Primary
-        $load.ToolTip = 'Fills in steps 1 to 3 with this list. Nothing is checked or changed until you press Run check.'
+        $load.ToolTip = 'Loads this batch on Migrate for an offline workbook check or a live directory check.'
         $load.Tag = @{ Dialog = $d; List = $list }
         $load.VerticalAlignment = 'Center'
         [System.Windows.Controls.DockPanel]::SetDock($load, 'Right')
@@ -3193,7 +3199,7 @@ function Show-WorkbookImport {
     $allRows = @()
     if ($Result.PSObject.Properties['Rows']) { $allRows = @($Result.Rows) }
     if ($allRows.Count -gt 0) {
-        $rowsButton = New-DialogButton 'View every row...'
+        $rowsButton = New-DialogButton 'Check whole workbook offline' -Primary
         $rowsButton.ToolTip = 'Shows every row of the workbook with what was decided for it. Nothing is connected to, checked or changed.'
         $rowsButton.Margin = '0,0,8,0'
         $rowsButton.Tag = $allRows
