@@ -1004,7 +1004,6 @@ catch { }
                 <StackPanel>
                   <DockPanel Margin="0,0,0,6">
                     <Button x:Name="HelpTipAccounts" Tag="accounts" DockPanel.Dock="Right" Content="?" Style="{StaticResource RoundIcon}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show the guide for this part"/>
-                    <Button x:Name="GenerateReviewButton" DockPanel.Dock="Right" Content="Generate review..." Padding="8,2" Margin="4,0" ToolTip="Discover accounts in connected directories and save a client review workbook."/>
                     <Button x:Name="WorkbookButton" DockPanel.Dock="Right" Content="Open review workbook..." Padding="12,2" MinHeight="24" MaxHeight="26" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Opens an Excel review workbook (.xlsx with Users Review and Groups Review tabs). The app reads the rows marked Yes and makes the lists for you. Excel is not needed and the workbook is not changed."/>
                     <TextBlock Style="{StaticResource Step}" Text="STEP 3" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <TextBlock Style="{StaticResource CardTitle}" Text="Which accounts" VerticalAlignment="Center" Margin="0"/>
@@ -1296,6 +1295,7 @@ catch { }
                     </StackPanel>
                     <CheckBox x:Name="IncludeStatsBox" Content="Include size and last logon (slower)"/>
                     <Button x:Name="RunReportButton" Content="Run report" Style="{StaticResource Primary}" Margin="0,4,8,4"/>
+                    <Button x:Name="GenerateReviewButton" Content="Generate migration review..." Margin="0,4,8,4" ToolTip="Save a client review workbook using the domains selected on the Migrate page."/>
                     <Button x:Name="OpenReportButton" Content="Open report folder" IsEnabled="False" Margin="0,4,8,4"/>
                   </WrapPanel>
                   <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0" FontSize="12" Text="Uses the old and new domains (and the OU limit) from the Migrate page when they are filled in. 'from' applies to the Exchange reports."/>
