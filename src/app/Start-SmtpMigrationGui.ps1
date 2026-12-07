@@ -1061,6 +1061,7 @@ catch { }
               <Button x:Name="HelpTipCheck" Tag="check" Content="?" Style="{StaticResource RoundIcon}" Margin="4,0,0,0" ToolTip="Show the guide for the check"/>
             </StackPanel>
             <WrapPanel VerticalAlignment="Center" Margin="4,0,0,0">
+              <ComboBox x:Name="WorkbookFilter" Visibility="Collapsed" MinWidth="140" Margin="4,0,10,0" ToolTip="Filter workbook decisions"/>
               <ComboBox x:Name="FilterBox" Width="104" SelectedIndex="0" Margin="4,0,10,0" ToolTip="Show every account, or only one group. The coloured counts beside this do the same with one click.">
                 <ComboBoxItem Content="All"/><ComboBoxItem Content="READY"/><ComboBoxItem Content="SKIP"/><ComboBoxItem Content="EXCLUDED"/><ComboBoxItem Content="ERROR"/>
               </ComboBox>
@@ -1074,6 +1075,21 @@ catch { }
                        Text="Run the check to list the accounts here. Nothing is changed by the check."/>
           </Border>
 
+          <DataGrid x:Name="WorkbookGrid" Grid.Row="3" Visibility="Collapsed" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" EnableRowVirtualization="True" SelectionMode="Extended">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Workbook decision" Binding="{Binding Status}" Width="SizeToHeader" MinWidth="60"/>
+              <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="SizeToHeader" MinWidth="155"/>
+              <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="SizeToHeader" MinWidth="60"/>
+              <DataGridTextColumn Header="Directory" Binding="{Binding ChangedIn}" Width="SizeToHeader" MinWidth="155"/>
+              <DataGridTextColumn Header="Current email" Binding="{Binding CurrentAddress}" Width="SizeToHeader" MinWidth="190"/>
+              <DataGridTextColumn Header="Proposed email" Binding="{Binding NewAddress}" Width="SizeToHeader" MinWidth="190"/>
+              <DataGridTextColumn Header="Current sign-in" Binding="{Binding CurrentUPN}" Width="SizeToHeader" MinWidth="190"/>
+              <DataGridTextColumn Header="Proposed sign-in" Binding="{Binding ProposedUPN}" Width="SizeToHeader" MinWidth="190"/>
+              <DataGridTextColumn Header="Review note" Binding="{Binding Reason}" Width="SizeToHeader" MinWidth="190"/>
+              <DataGridTextColumn Header="Sheet" Binding="{Binding Sheet}" Width="SizeToHeader" MinWidth="60"/>
+              <DataGridTextColumn Header="Row" Binding="{Binding Row}" Width="SizeToHeader" MinWidth="60"/>
+            </DataGrid.Columns>
+          </DataGrid>
           <DataGrid x:Name="PlanGrid" Grid.Row="3" Visibility="Collapsed" AutoGenerateColumns="False" RowStyle="{StaticResource StatusRows}" SelectionMode="Extended">
             <DataGrid.Columns>
               <DataGridTemplateColumn Width="38" CanUserResize="False" CanUserSort="False" CanUserReorder="False">
@@ -1538,6 +1554,7 @@ foreach ($node in $xaml.SelectNodes('//*[@*[local-name()="Name"]][not(ancestor::
 
 # All mutable state lives in this hashtable so event handlers can change it.
 $state = @{
+    WholeReviewResult = $null
     Demo         = $false
     Preflight    = $null
     Paths        = $null
@@ -1784,7 +1801,8 @@ function Set-MigrateLayout {
     if (-not $ui.MigrateScroll -or $script:InMigrateLayout) { return }
     $script:InMigrateLayout = $true
     try {
-        $hasPlan = [bool]$state.Preflight
+        $offline = $null -ne $ui.WorkbookGrid.ItemsSource
+        $hasPlan = [bool]$state.Preflight -or $offline
         # Folded after a check, or folded by hand before one. Every handle is there in every state.
         $collapsed = [bool]$state.SetupCollapsed -and ($hasPlan -or [bool]$state.SetupFolded)
         $both = $hasPlan -and -not $collapsed
@@ -1793,12 +1811,15 @@ function Set-MigrateLayout {
         & $show $ui.SetupSummaryBar $collapsed
         & $show $ui.SetupHideButton (-not $collapsed)
         & $show $ui.SetupSizer (-not $collapsed)
-        & $show $ui.PlanGrid $hasPlan
-        & $show $ui.PlanActions $hasPlan
+        & $show $ui.WorkbookGrid $offline
+        & $show $ui.WorkbookFilter $offline
+        & $show $ui.FilterBox (-not $offline)
+        & $show $ui.PlanGrid ([bool]$state.Preflight)
+        & $show $ui.PlanActions ([bool]$state.Preflight)
         # The coloured counts belong to a list: without one they would only take a line of height.
-        & $show $ui.SummaryChips $hasPlan
+        & $show $ui.SummaryChips ([bool]$state.Preflight)
         if ($hasPlan) { & $show $ui.NoPlanHint $false }
-        if ($collapsed) { $ui.SetupSummaryText.Text = Get-SetupSummary }
+        if ($collapsed) { $ui.SetupSummaryText.Text = if ($offline) { $ui.WorkbookGrid.Tag } else { Get-SetupSummary } }
         $listMin = $(if ($hasPlan) { 150 } else { 0 })
         $ui.MigrateGrid.RowDefinitions[3].MinHeight = $listMin
 
@@ -1811,7 +1832,7 @@ function Set-MigrateLayout {
         $ui.IdentityListBox.Height = Get-NamesHeight
         $ui.MigrateGrid.UpdateLayout()
         $fixed = [Math]::Max($ui.CheckBar.ActualHeight, 36) + 8 + [Math]::Max($ui.Step5Card.ActualHeight, $(if ($step5Folded) { 44 } else { 100 })) + 12 + $listMin
-        if ($hasPlan) { $fixed += [Math]::Max($ui.PlanActions.ActualHeight, 40) + 8 }
+        if ($state.Preflight) { $fixed += [Math]::Max($ui.PlanActions.ActualHeight, 40) + 8 }
         $room = $view - $fixed
         if ($collapsed) {
             $need = $fixed + [Math]::Max($ui.SetupSummaryBar.ActualHeight, 44) + 8
@@ -4470,6 +4491,9 @@ function Show-SummaryChips([object[]]$Chips) {
 }
 
 function Clear-Plan {
+    if ($state.WholeReviewResult) { $ui.PreflightButton.Content = 'Step 4: Check (no changes)' }
+    $ui.WorkbookGrid.ItemsSource = $null
+    $state.WholeReviewResult = $null
     $state.Preflight = $null
     $state.Results = $null
     $state.Reconciliation = $null
@@ -4597,7 +4621,9 @@ if ($Server) { $ui.ServerBox.Text = $Server }
 
 $state.LoadedWorkbookList = $null
 $discardWorkbookList = {
-    if ($null -ne $state.LoadedWorkbookList) {
+    if ($null -ne $state.LoadedWorkbookList -or $state.WholeReviewResult) {
+        Clear-Plan
+        Update-ApplyState
         $state.LoadedWorkbookList = $null
         $ui.PreflightButton.Content = 'Step 4: Check (no changes)'
         $ui.LiveWorkbookCheckButton.Visibility = 'Collapsed'
@@ -4643,6 +4669,15 @@ $ui.RoutingActionBox.Add_SelectionChanged($changeChanged)
 $ui.UpnModeBox.Add_SelectionChanged($settingsChanged)
 $ui.ApplyConfirmBox.Add_TextChanged({ Update-ApplyState })
 $ui.RollbackConfirmBox.Add_TextChanged({ Update-RollbackState })
+$ui.WorkbookFilter.Add_SelectionChanged({
+        if ($null -ne $ui.WorkbookGrid.ItemsSource) {
+            $choice = [string]$ui.WorkbookFilter.SelectedItem
+            $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.WorkbookGrid.ItemsSource)
+            if (-not $choice -or $choice -eq 'All') { $view.Filter = $null }
+            else { $view.Filter = [Predicate[object]]({ param($row) $row.Status -eq $choice }.GetNewClosure()) }
+            $ui.SummaryText.Text = "$($view.Count) workbook rows"
+        }
+    })
 $ui.FilterBox.Add_SelectionChanged({ Show-Plan })
 $ui.ServerBox.Add_TextChanged({ InModuleScopeResetAd })
 $ui.AltCredBox.Add_Click({ $state.Credential = $null })
@@ -5167,9 +5202,10 @@ function Start-PlanCheck {
 }
 
 $ui.PreflightButton.Add_Click({
-        if ($null -ne $state.LoadedWorkbookList) {
+        if ($state.WholeReviewResult) { Show-WorkbookImport -Result $state.WholeReviewResult }
+        elseif ($null -ne $state.LoadedWorkbookList) {
             $list = $state.LoadedWorkbookList
-            Show-RowsDialog -Heading "Workbook check: $($list.Label)" -Intro "$($list.Count) approved rows from the imported workbook. Addresses and decisions reflect the workbook. Run Check live directory to verify recipients, address availability and domain settings before applying." -Rows @($list.OfflineRows) -ReportName 'Workbook list check'
+            Show-InlineWorkbook -Rows $list.OfflineRows -Label $list.Label
         } else { Start-PlanCheck }
     })
 $ui.LiveWorkbookCheckButton.Add_Click({ Start-PlanCheck })
