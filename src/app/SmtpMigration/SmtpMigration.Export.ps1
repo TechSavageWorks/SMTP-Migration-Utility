@@ -64,7 +64,8 @@ function Write-MigXlsxFile {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [string]$Title, [string]$Organization, [string]$Meta,
-        [string[]]$Headings, [object[]]$Rows
+        [string[]]$Headings, [object[]]$Rows,
+        [hashtable]$GroupSheet, [switch]$SheetOnly
     )
     $x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     $cellText = {
@@ -100,6 +101,18 @@ function Write-MigXlsxFile {
         '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
         "<cols>$($cols.ToString())</cols><sheetData>$($sb.ToString())</sheetData><autoFilter ref=`"A1:$last`"/></worksheet>"
 
+    if (($SheetOnly -or $GroupSheet) -and $n -gt 1) {
+        $validation = ''
+        foreach ($heading in @('Email Domain Update','UPN Update')) {
+            $index = [array]::IndexOf($Headings,$heading)
+            if ($index -lt 0) { continue }
+            $column = ConvertTo-MigXlsxColumnName ($index + 1)
+            $validation += '<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="' + $column + '2:' + $column + $n + '"><formula1>"Yes,No,Needs Review,N/A"</formula1></dataValidation>'
+        }
+        $sheet1 = $sheet1.Replace('</worksheet>', '<dataValidations>' + $validation + '</dataValidations></worksheet>')
+    }
+    if ($SheetOnly) { return $sheet1 }
+
     $about = New-Object System.Text.StringBuilder
     $line = 0
     foreach ($pair in @(@('Report', $Title), @('Organization', $Organization), @('Details', $Meta), @('Made with', 'SMTP Migration Utility'))) {
@@ -128,6 +141,24 @@ function Write-MigXlsxFile {
         @{ Name = 'xl/worksheets/sheet1.xml'; Text = $sheet1 },
         @{ Name = 'xl/worksheets/sheet2.xml'; Text = $sheet2 }
     )
+    if ($GroupSheet) {
+        $groupXml = Write-MigXlsxFile -Path $Path -Headings $GroupSheet.Headings -Rows $GroupSheet.Rows -SheetOnly
+        $summary = ''
+        $rowNumber = 4
+        foreach ($decision in @('Yes','No','Needs Review','N/A')) {
+            $rowNumber++
+            $summary += '<row r="' + $rowNumber + '">' + (& $cellText ('A' + $rowNumber) $decision 1)
+            $summary += '<c r="B' + $rowNumber + '"><f>COUNTIF(&apos;Users Review&apos;!E:E,"' + $decision + '")+COUNTIF(&apos;Groups Review&apos;!F:F,"' + $decision + '")</f></c>'
+            $summary += '<c r="C' + $rowNumber + '"><f>COUNTIF(&apos;Users Review&apos;!H:H,"' + $decision + '")</f></c></row>'
+        }
+        $header = '<row r="4">' + (& $cellText 'A4' 'Selection' 1) + (& $cellText 'B4' 'Email decisions' 1) + (& $cellText 'C4' 'Sign-in decisions' 1) + '</row>'
+        $parts[6].Text = $parts[6].Text.Replace('</sheetData>', $header + $summary + '</sheetData>')
+        $parts[2].Text = $parts[2].Text.Replace('name="About"', 'name="Review Summary"')
+        $parts[0].Text = $parts[0].Text.Replace('</Types>', '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+        $parts[2].Text = $parts[2].Text.Replace('name="Report"', 'name="Users Review"').Replace('</sheets>', '<sheet name="Groups Review" sheetId="3" r:id="rId4"/></sheets>')
+        $parts[3].Text = $parts[3].Text.Replace('</Relationships>', '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>')
+        $parts += @{ Name = 'xl/worksheets/sheet3.xml'; Text = $groupXml }
+    }
     Write-MigZipFile -Path $Path -Parts $parts
 }
 

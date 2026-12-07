@@ -2354,7 +2354,7 @@ Export-ModuleMember -Function @(
     'Set-SmtpMigrationPlanInclusion',
     'Limit-SmtpMigrationPlan',
     'Export-SmtpMigrationBatches',
-    'Get-SmtpMigrationReviewWorkbook', 'Import-SmtpMigrationReviewWorkbook',
+    'Export-SmtpMigrationReviewWorkbook', 'Get-SmtpMigrationReviewWorkbook', 'Import-SmtpMigrationReviewWorkbook',
     'Export-SmtpMigrationUserNotice',
     'Get-SmtpMigrationUserNoticeList',
     'New-SmtpMigrationOutlookDrafts',

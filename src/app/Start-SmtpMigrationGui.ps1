@@ -1295,6 +1295,7 @@ catch { }
                     </StackPanel>
                     <CheckBox x:Name="IncludeStatsBox" Content="Include size and last logon (slower)"/>
                     <Button x:Name="RunReportButton" Content="Run report" Style="{StaticResource Primary}" Margin="0,4,8,4"/>
+                    <Button x:Name="GenerateReviewButton" Content="Generate migration review..." Margin="0,4,8,4" ToolTip="Save a client review workbook using the domains selected on the Migrate page."/>
                     <Button x:Name="OpenReportButton" Content="Open report folder" IsEnabled="False" Margin="0,4,8,4"/>
                   </WrapPanel>
                   <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0" FontSize="12" Text="Uses the old and new domains (and the OU limit) from the Migrate page when they are filled in. 'from' applies to the Exchange reports."/>
@@ -4377,7 +4378,7 @@ function Update-RollbackState {
 function Set-Busy {
     param([bool]$Busy)
     $state.Busy = $Busy
-    foreach ($name in @('PreflightButton', 'FindAllButton', 'BrowseCsvButton', 'WorkbookButton', 'BrowseOutputButton', 'RollbackPreviewButton', 'BrowseBackupButton',
+    foreach ($name in @('PreflightButton', 'FindAllButton', 'BrowseCsvButton', 'GenerateReviewButton', 'WorkbookButton', 'BrowseOutputButton', 'RollbackPreviewButton', 'BrowseBackupButton',
             'ConnectAdButton', 'ConnectCloudButton', 'CloudCheckButton', 'CloudInstallButton', 'SelfTestButton', 'SyncButton', 'DemoModeBox',
             'ExchConnectButton', 'RunReportButton', 'MbxPreviewButton', 'MovesPreviewButton', 'PickOuButton', 'PickGroupButton', 'RefreshDomainsButton')) {
         $ui[$name].IsEnabled = -not $Busy
@@ -4931,6 +4932,17 @@ $ui.BrowseCsvButton.Add_Click({
         elseif ($file) { $ui.CsvBox.Text = $file }
     })
 
+$ui.GenerateReviewButton.Add_Click({
+    Invoke-Guarded 'Workbook discovery failed.' {
+        $dialog = New-Object Microsoft.Win32.SaveFileDialog
+        $dialog.Filter = 'Excel workbook (*.xlsx)|*.xlsx'
+        $dialog.FileName = 'Domain Migration Review.xlsx'
+        if ($dialog.ShowDialog() -eq $true) {
+            Export-SmtpMigrationReviewWorkbook -Path $dialog.FileName -OldDomain $ui.OldDomainBox.Text -NewDomain $ui.NewDomainBox.Text
+            Write-Log "Saved the client review workbook to $($dialog.FileName)."
+        }
+    }
+})
 $ui.WorkbookButton.Add_Click({
         $file = Select-File -Filter 'Excel review workbooks (*.xlsx)|*.xlsx|All files (*.*)|*.*' -Title 'Select the review workbook' -Current ''
         if ($file) { Import-WorkbookFile -Path $file }
