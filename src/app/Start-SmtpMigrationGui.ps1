@@ -1004,7 +1004,7 @@ catch { }
                 <StackPanel>
                   <DockPanel Margin="0,0,0,6">
                     <Button x:Name="HelpTipAccounts" Tag="accounts" DockPanel.Dock="Right" Content="?" Style="{StaticResource RoundIcon}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show the guide for this part"/>
-                    <Button x:Name="WorkbookButton" DockPanel.Dock="Right" Content="Open review workbook..." Padding="12,2" MinHeight="24" MaxHeight="26" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Opens an Excel review workbook (.xlsx with Users Review and Groups Review tabs). The app reads the rows marked Yes and makes the lists for you. Excel is not needed and the workbook is not changed."/>
+                    <Button x:Name="WorkbookButton" DockPanel.Dock="Right" Content="Migration review wizard..." Padding="12,2" MinHeight="24" MaxHeight="26" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Discover accounts, generate the client workbook, or resume with a completed review."/>
                     <TextBlock Style="{StaticResource Step}" Text="STEP 3" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <TextBlock Style="{StaticResource CardTitle}" Text="Which accounts" VerticalAlignment="Center" Margin="0"/>
                   </DockPanel>
@@ -3676,6 +3676,7 @@ function Invoke-SmokeAndScreenshots {
             catch { $ok = $false; $log.Add("Review workbook rows failed: $($_.Exception.Message)") }
             # Every other window too, so each can be looked at after a change (one look for every window).
             $shots = @(
+                @('migration-review-wizard.png', 1280, 768, { Show-MigrationReviewWizard -NoShow }),
                 @('notice-options.png', 1200, 760, { Show-NoticeOptions -Rows $state.Preflight.Plan -NoShow }),
                 @('announcement-options.png', 1200, 760, { Show-NoticeOptions -Rows $state.Preflight.Plan -Announcement (Get-AnnouncementDomains) -NoShow }),
                 @('send-notices.png', 760, 780, { Show-SendNotices -Rows $state.Preflight.Plan -Options @{ ChangeDate = 'Monday'; Organization = 'Example Org'; Contact = '' } -NoShow }),
@@ -4932,21 +4933,90 @@ $ui.BrowseCsvButton.Add_Click({
         elseif ($file) { $ui.CsvBox.Text = $file }
     })
 
+function Save-ClientReviewWorkbook {
+    param($Owner, [string]$OldDomain, [string]$NewDomain)
+    $dialog = New-Object Microsoft.Win32.SaveFileDialog
+    $dialog.Filter = 'Excel workbook (*.xlsx)|*.xlsx'
+    $dialog.FileName = 'Domain Migration Review.xlsx'
+    if ($dialog.ShowDialog($Owner) -ne $true) { return }
+    Export-SmtpMigrationReviewWorkbook -Path $dialog.FileName -OldDomain $OldDomain -NewDomain $NewDomain | Out-Null
+    Write-Log "Saved the client review workbook to $($dialog.FileName)."
+    return $dialog.FileName
+}
+
+function Show-MigrationReviewWizard {
+    param([switch]$NoShow)
+    $wizard = New-DialogWindow -Title 'Migration review wizard' -Width 580
+    $wizard.SizeToContent = 'Height'
+    $wizard.ResizeMode = 'NoResize'
+    $panel = New-Object System.Windows.Controls.StackPanel
+    $panel.Margin = '20'
+    $wizard.Content = $panel
+
+    $heading = New-GuiText '1. Discover accounts' -Size 20 -Weight SemiBold
+    $detail = New-GuiText 'Generate a workbook for your client, or open a completed workbook to resume.' -Space '0,4,0,14'
+    $scope = New-Object System.Windows.Controls.StackPanel
+    $connection = Get-SmtpMigrationConnection
+    $sources = @(
+        if ($connection.AdConnected) { 'Active Directory' }
+        if ((Get-SmtpMigrationExchangeServerConnection).Connected) { 'Exchange Server' }
+        if ($connection.CloudConnected) { 'Exchange Online' }
+    )
+    $sourceText = 'Connect a directory on the main window to generate a new workbook.'
+    if ($sources.Count) { $sourceText = 'Discovery sources: ' + ($sources -join ', ') }
+    [void]$scope.Children.Add((New-GuiText $sourceText -Space '0,0,0,10'))
+    $oldBox = New-Object System.Windows.Controls.TextBox
+    $oldBox.Text = $ui.OldDomainBox.Text
+    $newBox = New-Object System.Windows.Controls.TextBox
+    $newBox.Text = $ui.NewDomainBox.Text
+    [void]$scope.Children.Add((New-GuiText 'Current domain'))
+    [void]$scope.Children.Add($oldBox)
+    [void]$scope.Children.Add((New-GuiText 'New domain' -Space '0,6,0,0'))
+    [void]$scope.Children.Add($newBox)
+
+    $actions = New-Object System.Windows.Controls.WrapPanel
+    $actions.Margin = '0,16,0,0'
+    $generate = New-DialogButton 'Generate review workbook...' -Primary
+    $generate.IsEnabled = $sources.Count -gt 0
+    $resume = New-DialogButton 'Open completed workbook...'
+    $close = New-DialogButton 'Close'
+    foreach ($button in @($generate, $resume, $close)) { [void]$actions.Children.Add($button) }
+    foreach ($item in @($heading, $detail, $scope, $actions)) { [void]$panel.Children.Add($item) }
+    $generate.Add_Click({
+        try {
+            $old = ConvertTo-SmtpMigrationDomain $oldBox.Text
+            $new = ConvertTo-SmtpMigrationDomain $newBox.Text
+            if ($old -eq $new) { throw 'Select two different domains.' }
+            $wizard.Cursor = [System.Windows.Input.Cursors]::Wait
+            $saved = Save-ClientReviewWorkbook $wizard $old $new
+            if (!$saved) { return }
+            $ui.OldDomainBox.Text = $old
+            $ui.NewDomainBox.Text = $new
+            $scope.Visibility = 'Collapsed'
+            $generate.Visibility = 'Collapsed'
+            $heading.Text = '2. Collect client decisions'
+            $detail.Text = "Saved to $saved" + [Environment]::NewLine + [Environment]::NewLine +
+                'Send the workbook to the client. Ask them to mark their choices on Users Review and Groups Review, save the file, and return it. Open the completed workbook here, now or in a later session. Then load a list and run Step 4: Check before applying changes.'
+        }
+        catch { $detail.Text = $_.Exception.Message }
+        finally { $wizard.Cursor = $null }
+    })
+    $resume.Add_Click({
+        $file = Select-File -Filter 'Excel review workbooks (*.xlsx)|*.xlsx' -Title 'Open completed client review' -Current ''
+        if ($file) { $wizard.Tag = $file; $wizard.Close() }
+    })
+    $close.Add_Click({ $wizard.Close() })
+    if ($NoShow) { return $wizard }
+    [void]$wizard.ShowDialog()
+    if ($wizard.Tag) { Import-WorkbookFile -Path $wizard.Tag }
+}
+
 $ui.GenerateReviewButton.Add_Click({
     Invoke-Guarded 'Workbook discovery failed.' {
-        $dialog = New-Object Microsoft.Win32.SaveFileDialog
-        $dialog.Filter = 'Excel workbook (*.xlsx)|*.xlsx'
-        $dialog.FileName = 'Domain Migration Review.xlsx'
-        if ($dialog.ShowDialog() -eq $true) {
-            Export-SmtpMigrationReviewWorkbook -Path $dialog.FileName -OldDomain $ui.OldDomainBox.Text -NewDomain $ui.NewDomainBox.Text
-            Write-Log "Saved the client review workbook to $($dialog.FileName)."
-        }
+        [void](Save-ClientReviewWorkbook $window $ui.OldDomainBox.Text $ui.NewDomainBox.Text)
     }
 })
-$ui.WorkbookButton.Add_Click({
-        $file = Select-File -Filter 'Excel review workbooks (*.xlsx)|*.xlsx|All files (*.*)|*.*' -Title 'Select the review workbook' -Current ''
-        if ($file) { Import-WorkbookFile -Path $file }
-    })
+$ui.WorkbookButton.Add_Click({ Show-MigrationReviewWizard })
 
 $ui.BrowseOutputButton.Add_Click({
         $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
