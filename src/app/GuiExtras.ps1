@@ -3090,6 +3090,21 @@ function Remove-BatchFile {
     catch { Show-Error "Could not delete the batch file. $($_.Exception.Message)"; return $false }
 }
 
+function Show-InlineWorkbook {
+    param([object[]]$Rows, [string]$Label)
+    Clear-Plan
+    Update-ApplyState
+    $ui.WorkbookGrid.Tag = "Offline workbook: $Label"
+    $ui.WorkbookGrid.ItemsSource = $Rows
+    $ui.WorkbookFilter.ItemsSource = @('All') + @($Rows | ForEach-Object { $_.Status } | Sort-Object -Unique)
+    $ui.WorkbookFilter.SelectedIndex = 0
+    $ui.SummaryText.Text = "$($Rows.Count) workbook rows"
+    $state.SetupCollapsed = $true
+    $ui.Tabs.SelectedIndex = 1
+    Set-MigrateLayout
+    Set-Status "Offline workbook: $Label"
+}
+
 function Use-WorkbookList {
     # Puts one list of an imported review workbook into steps 1 to 3: where it is changed, what
     # changes, the domains and the file. Nothing is checked or changed here.
@@ -3102,13 +3117,10 @@ function Use-WorkbookList {
     $ui.UpnModeBox.IsEnabled = [bool]$ui.UpdateUpnBox.IsChecked
     $ui.UseCsvRadio.IsChecked = $true
     $ui.CsvBox.Text = [string]$List.File
-    Clear-Plan
-    Update-ApplyState
     $state.LoadedWorkbookList = $List
     $ui.PreflightButton.Content = 'Step 4: Check workbook offline'
     $ui.LiveWorkbookCheckButton.Visibility = 'Visible'
-    $ui.Tabs.SelectedIndex = 1
-    Set-Status "Loaded $($List.Count) workbook rows. Check workbook offline to review them on this computer."
+    Show-InlineWorkbook -Rows $List.OfflineRows -Label $List.Label
     Write-Log "Workbook list loaded: $($List.Label). Use Check live directory when ready for preflight."
 }
 
@@ -3125,7 +3137,7 @@ function Show-WorkbookImport {
     $scroll.VerticalScrollBarVisibility = 'Auto'
     $body = New-Object System.Windows.Controls.StackPanel
     $scroll.Content = $body
-    $view = @{ Picked = $null; Buttons = @(); Result = $Result }
+    $view = @{ Picked = $null; Buttons = @(); Result = $Result; ShowAll = $false }
     $d.Tag = $view
 
     if (@($Result.Lists).Count -eq 0) {
@@ -3205,7 +3217,9 @@ function Show-WorkbookImport {
         $rowsButton.Tag = $allRows
         $rowsButton.Add_Click({
                 param($src, $e)
-                Show-RowsDialog -Heading 'Review workbook: every row' -Intro 'Every row of the workbook with what was decided for it. This is the workbook only: no directory was asked, and nothing is changed.' -Rows @($src.Tag) -ReportName 'Review workbook: every row'
+                $dialog = [System.Windows.Window]::GetWindow($src)
+                $dialog.Tag.ShowAll = $true
+                $dialog.Close()
             })
         [void]$footer.Children.Add($rowsButton)
         $view.RowsButton = $rowsButton
@@ -3225,7 +3239,14 @@ function Show-WorkbookImport {
 
     if ($NoShow) { return $d }
     [void]$d.ShowDialog()
-    if ($null -ne $view.Picked) { Use-WorkbookList -Result $Result -List $view.Picked }
+    if ($view.ShowAll) {
+        $state.LoadedWorkbookList = $null
+        Show-InlineWorkbook -Rows $Result.Rows -Label (Split-Path -Leaf $Result.Workbook)
+        $state.WholeReviewResult = $Result
+        $ui.PreflightButton.Content = 'Choose workbook batch...'
+        $ui.LiveWorkbookCheckButton.Visibility = 'Collapsed'
+    }
+    elseif ($null -ne $view.Picked) { Use-WorkbookList -Result $Result -List $view.Picked }
 }
 
 function Import-WorkbookFile {
