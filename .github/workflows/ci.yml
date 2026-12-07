@@ -16,9 +16,10 @@ concurrency:
 jobs:
   route:
     # Shared routing: idle SERVER2025 runners first, GitHub-hosted otherwise.
-    uses: TechSavageWorks/.github/.github/workflows/pick-runners.yml@main
+    uses: TechSavageWorks/.github/.github/workflows/pick-runners.yml@886135a2b386c087954fd8f63f83dac6180107a9
     with:
       jobs: windows
+      buildvm02-jobs: windows
       use-server: ${{ vars.USE_SERVER2025 }}
     secrets: inherit
   checks:
