@@ -1004,6 +1004,7 @@ catch { }
                 <StackPanel>
                   <DockPanel Margin="0,0,0,6">
                     <Button x:Name="HelpTipAccounts" Tag="accounts" DockPanel.Dock="Right" Content="?" Style="{StaticResource RoundIcon}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show the guide for this part"/>
+                    <Button x:Name="GenerateReviewButton" DockPanel.Dock="Right" Content="Generate review..." Padding="8,2" Margin="4,0" ToolTip="Discover accounts in connected directories and save a client review workbook."/>
                     <Button x:Name="WorkbookButton" DockPanel.Dock="Right" Content="Open review workbook..." Padding="12,2" MinHeight="24" MaxHeight="26" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Opens an Excel review workbook (.xlsx with Users Review and Groups Review tabs). The app reads the rows marked Yes and makes the lists for you. Excel is not needed and the workbook is not changed."/>
                     <TextBlock Style="{StaticResource Step}" Text="STEP 3" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <TextBlock Style="{StaticResource CardTitle}" Text="Which accounts" VerticalAlignment="Center" Margin="0"/>
@@ -4377,7 +4378,7 @@ function Update-RollbackState {
 function Set-Busy {
     param([bool]$Busy)
     $state.Busy = $Busy
-    foreach ($name in @('PreflightButton', 'FindAllButton', 'BrowseCsvButton', 'WorkbookButton', 'BrowseOutputButton', 'RollbackPreviewButton', 'BrowseBackupButton',
+    foreach ($name in @('PreflightButton', 'FindAllButton', 'BrowseCsvButton', 'GenerateReviewButton', 'WorkbookButton', 'BrowseOutputButton', 'RollbackPreviewButton', 'BrowseBackupButton',
             'ConnectAdButton', 'ConnectCloudButton', 'CloudCheckButton', 'CloudInstallButton', 'SelfTestButton', 'SyncButton', 'DemoModeBox',
             'ExchConnectButton', 'RunReportButton', 'MbxPreviewButton', 'MovesPreviewButton', 'PickOuButton', 'PickGroupButton', 'RefreshDomainsButton')) {
         $ui[$name].IsEnabled = -not $Busy
@@ -4931,6 +4932,17 @@ $ui.BrowseCsvButton.Add_Click({
         elseif ($file) { $ui.CsvBox.Text = $file }
     })
 
+$ui.GenerateReviewButton.Add_Click({
+    Invoke-Guarded 'Workbook discovery failed.' {
+        $dialog = New-Object Microsoft.Win32.SaveFileDialog
+        $dialog.Filter = 'Excel workbook (*.xlsx)|*.xlsx'
+        $dialog.FileName = 'Domain Migration Review.xlsx'
+        if ($dialog.ShowDialog() -eq $true) {
+            Export-SmtpMigrationReviewWorkbook -Path $dialog.FileName -OldDomain $ui.OldDomainBox.Text -NewDomain $ui.NewDomainBox.Text
+            Write-Log "Saved the client review workbook to $($dialog.FileName)."
+        }
+    }
+})
 $ui.WorkbookButton.Add_Click({
         $file = Select-File -Filter 'Excel review workbooks (*.xlsx)|*.xlsx|All files (*.*)|*.*' -Title 'Select the review workbook' -Current ''
         if ($file) { Import-WorkbookFile -Path $file }

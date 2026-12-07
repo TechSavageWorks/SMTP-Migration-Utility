@@ -64,7 +64,8 @@ function Write-MigXlsxFile {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [string]$Title, [string]$Organization, [string]$Meta,
-        [string[]]$Headings, [object[]]$Rows
+        [string[]]$Headings, [object[]]$Rows,
+        [hashtable]$GroupSheet, [switch]$SheetOnly
     )
     $x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     $cellText = {
@@ -100,6 +101,8 @@ function Write-MigXlsxFile {
         '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
         "<cols>$($cols.ToString())</cols><sheetData>$($sb.ToString())</sheetData><autoFilter ref=`"A1:$last`"/></worksheet>"
 
+    if ($SheetOnly) { return $sheet1 }
+
     $about = New-Object System.Text.StringBuilder
     $line = 0
     foreach ($pair in @(@('Report', $Title), @('Organization', $Organization), @('Details', $Meta), @('Made with', 'SMTP Migration Utility'))) {
@@ -128,6 +131,13 @@ function Write-MigXlsxFile {
         @{ Name = 'xl/worksheets/sheet1.xml'; Text = $sheet1 },
         @{ Name = 'xl/worksheets/sheet2.xml'; Text = $sheet2 }
     )
+    if ($GroupSheet) {
+        $groupXml = Write-MigXlsxFile -Path $Path -Headings $GroupSheet.Headings -Rows $GroupSheet.Rows -SheetOnly
+        $parts[0].Text = $parts[0].Text.Replace('</Types>', '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+        $parts[2].Text = $parts[2].Text.Replace('name="Report"', 'name="Users Review"').Replace('</sheets>', '<sheet name="Groups Review" sheetId="3" r:id="rId4"/></sheets>')
+        $parts[3].Text = $parts[3].Text.Replace('</Relationships>', '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>')
+        $parts += @{ Name = 'xl/worksheets/sheet3.xml'; Text = $groupXml }
+    }
     Write-MigZipFile -Path $Path -Parts $parts
 }
 

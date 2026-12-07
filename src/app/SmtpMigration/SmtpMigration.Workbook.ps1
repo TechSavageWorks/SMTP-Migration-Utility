@@ -212,7 +212,7 @@ function Get-SmtpMigrationReviewWorkbook {
                     Kind          = $(if ($isGroupTab) { 'Group' } else { 'User' })
                     Name          = $name
                     GroupType     = & $cell $r 'group type'
-                    Directory     = $(if ($source -like 'Synced*') { 'AD' } else { 'EXO' })
+                    Directory     = $(if ($source -like 'Synced*' -or $source -eq 'Active Directory') { 'AD' } else { 'EXO' })
                     EmailDecision = Get-MigWorkbookDecision (& $cell $r 'email domain update')
                     UpnDecision   = $(if ($isGroupTab) { 'NA' } else { Get-MigWorkbookDecision (& $cell $r 'upn update') })
                     CurrentEmail  = $currentEmail
@@ -386,4 +386,79 @@ function Import-SmtpMigrationReviewWorkbook {
         Counts          = [pscustomobject]$counts
         Rows            = $review.ToArray()
     }
+}
+
+function Export-SmtpMigrationReviewWorkbook {
+    param([Parameter(Mandatory=$true)][string]$Path, [string]$OldDomain, [string]$NewDomain)
+    $old = ConvertTo-SmtpMigrationDomain $OldDomain
+    $new = ConvertTo-SmtpMigrationDomain $NewDomain
+    if ($old -eq $new) { throw 'Select two different domains.' }
+    $connection = Get-SmtpMigrationConnection
+    $sources = @()
+    if ($connection.AdConnected) { $sources += 'AD' }
+    if ((Get-SmtpMigrationExchangeServerConnection).Connected) { $sources += 'OnPrem' }
+    if ($connection.CloudConnected) { $sources += 'EXO' }
+    if (-not $sources.Count) { throw 'Connect to a directory before running discovery.' }
+
+    $inventory = @{}
+    $owners = @{}
+    foreach ($source in $sources) {
+        if ($source -eq 'AD') { $records = @(Get-SmtpMigrationAdMailReport) }
+        else {
+            $records = @(Get-SmtpMigrationMailboxReport -Source $source)
+            $records += @(Get-SmtpMigrationGroupReport -Source $source -SkipMembers)
+        }
+        foreach ($r in $records) {
+            $email = Get-MigString $r 'PrimarySMTP'
+            if (-not $email) { $email = Get-MigString $r 'PrimarySmtpAddress' }
+            $upn = Get-MigString $r 'UserPrincipalName'
+            $name = Get-MigString $r 'DisplayName'
+            if (-not $name) { $name = Get-MigString $r 'Name' }
+            $type = Get-MigString $r 'GroupType'
+            if (-not $type) { $type = Get-MigString $r 'ObjectType' }
+            if (-not $type) { $type = Get-MigString $r 'Type' }
+            $authority = 'AD'
+            if ($source -eq 'EXO' -and $r.SyncedFromAD -ne 'Yes') { $authority = 'EXO' }
+            $key = "$authority|$email"
+            if (-not $email) { $key = "$authority|$upn|$name" }
+            foreach ($address in (@($email, $upn) + @(([string]$r.Aliases) -split '; '))) {
+                if ($address) {
+                    if (-not $owners.ContainsKey($address)) { $owners[$address] = @{} }
+                    $owners[$address][$key] = $true
+                }
+            }
+            if ($inventory.ContainsKey($key)) {
+                $inventory[$key].Sources += ", $source"
+                if (-not $inventory[$key].UPN) { $inventory[$key].UPN = $upn }
+                continue
+            }
+            $inventory[$key] = [pscustomobject]@{ Key=$key; Name=$name; Email=$email; UPN=$upn; Type=$type; Group=($type -eq 'Group' -or [bool](Get-MigString $r 'GroupType')); Authority=$authority; Sources=$source }
+        }
+    }
+    $users = New-Object System.Collections.ArrayList
+    $groups = New-Object System.Collections.ArrayList
+    foreach ($item in @($inventory.Values | Sort-Object Name,Email)) {
+        $email = ''; $upn = ''
+        if ($item.Email -like "*@$old") { $email = $item.Email.Substring(0,$item.Email.LastIndexOf('@')) + '@' + $new }
+        if ($item.UPN -like "*@$old") { $upn = $item.UPN.Substring(0,$item.UPN.LastIndexOf('@')) + '@' + $new }
+        if ((-not $email -and -not $upn) -or $item.Type -eq 'Contact') { continue }
+        $note = ''
+        foreach ($address in @($email,$upn)) {
+            if ($address -and $owners.ContainsKey($address) -and @($owners[$address].Keys | Where-Object { $_ -ne $item.Key }).Count) {
+                $note = "Address already in use: $address"
+            }
+        }
+        $dir = $(if ($item.Authority -eq 'AD') { 'Active Directory' } else { 'Cloud only' })
+        $mailDecision = $(if ($email) { 'Review' } else { 'N/A' })
+        if ($item.Group) {
+            [void]$groups.Add(@($item.Name,$item.Type,$dir,$item.Email,$email,$mailDecision,$item.Sources,$note))
+        }
+        else {
+            $upnDecision = $(if ($upn) { 'Review' } else { 'N/A' })
+            [void]$users.Add(@($item.Name,$dir,$item.Email,$email,$mailDecision,$item.UPN,$upn,$upnDecision,$item.Sources,$note))
+        }
+    }
+    $groupSheet = @{ Headings=@('Group Name','Group Type','Directory Source','Current Primary Email','Proposed Primary Email','Email Domain Update','Discovery Sources','Review Notes'); Rows=$groups.ToArray() }
+    $headings = @('Display Name','Directory Source','Current Primary Email','Proposed Primary Email','Email Domain Update','Current UPN','Proposed UPN','UPN Update','Discovery Sources','Review Notes')
+    Write-MigXlsxFile -Path $Path -Title 'Domain Migration Review' -Meta "Review $old to $new. Enter Yes or No for each proposed change. Sources: $($sources -join ', ')." -Headings $headings -Rows $users.ToArray() -GroupSheet $groupSheet
 }
