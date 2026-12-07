@@ -4,6 +4,8 @@ Current state for whoever continues this app. Read [AGENTS.md](AGENTS.md) first.
 
 ## Current version
 
+- **1.4.1** adds decision progress, review-note counts, sheet links and color-coded review sections to the client workbook. The generated demo workbook was read back with 12 rows. Version 1.4.0 added the Migrate review wizard (PR 34, packaged-window CI passed at 1f10a14).
+
 - **1.2.3** records attempted writes before updating each account, checks routing address drift before Undo, and uses the approved aliases in Apply. The built-in demo self-test passed all 22 checks on Windows PowerShell 5.1 for these changes. The signed release and package checks run in GitHub Actions.
 
 - Previous version: **1.2.2** (bridge for the move to the TechSavageWorks organization: the updater trusts both owners and follows the API redirect), released by merging pull request 23. The release before it was 1.2.1 (select-all tick box lined up with the rows; one light/dark toggle), and before that 1.2.0 (fixes in How to fix, pull request 22).
