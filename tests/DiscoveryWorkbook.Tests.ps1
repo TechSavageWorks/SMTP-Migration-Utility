@@ -50,6 +50,9 @@ Describe 'Generate a discovery review workbook' {
             try { $xml.Save($stream) } finally { $stream.Dispose() }
         } finally { $zip.Dispose() }
         $import = Import-SmtpMigrationReviewWorkbook -Path $path -OutputRoot $TestDrive
+        $batch = @($import.Lists | Where-Object Directory -eq 'AD')[0]
+        @($batch.OfflineRows).Count | Should -Be $batch.Count
+        $batch.OfflineRows[0].Row | Should -Be ([string]$user.Row)
         @($import.Lists | Where-Object Directory -eq 'AD').Count | Should -Be 1
     }
 }

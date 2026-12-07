@@ -330,6 +330,7 @@ function Import-SmtpMigrationReviewWorkbook {
     $counts.NotImported = $held.Count
 
     # Every row with its decision in plain words, to read through (no directory is asked).
+    $batchRows = @{}
     $review = New-Object System.Collections.Generic.List[object]
     foreach ($r in @($book.Rows)) {
         $key = "$($r.Sheet)|$($r.Row)"
@@ -337,7 +338,7 @@ function Import-SmtpMigrationReviewWorkbook {
         if ($heldWhy.ContainsKey($key)) { $status = 'To look at' }
         elseif ($changed.ContainsKey($key)) { $status = 'Will change' }
         elseif ($r.EmailDecision -eq 'No' -or $r.UpnDecision -eq 'No') { $status = 'Stays as it is' }
-        $review.Add((New-Object PSObject -Property ([ordered]@{
+        $displayRow = New-Object PSObject -Property ([ordered]@{
                         Status         = $status
                         Name           = [string]$r.Name
                         Type           = $(if ($r.Kind -eq 'Group' -and $r.GroupType) { [string]$r.GroupType } else { [string]$r.Kind })
@@ -349,7 +350,14 @@ function Import-SmtpMigrationReviewWorkbook {
                         Reason         = $(if ($heldWhy.ContainsKey($key)) { [string]$heldWhy[$key] } else { '' })
                         Sheet          = [string]$r.Sheet
                         Row            = [string]$r.Row
-                    })))
+                    })
+        $review.Add($displayRow)
+        if ($changed.ContainsKey($key)) {
+            $kind = if ($r.EmailDecision -eq 'Yes') { 'Smtp' } else { 'UpnOnly' }
+            $batchKey = "$($r.Directory)|$kind"
+            if (-not $batchRows.ContainsKey($batchKey)) { $batchRows[$batchKey] = New-Object System.Collections.Generic.List[object] }
+            $batchRows[$batchKey].Add($displayRow)
+        }
     }
 
     $folder = New-SmtpMigrationOutputFolder -Root $OutputRoot -Label 'Workbook'
@@ -367,6 +375,9 @@ function Import-SmtpMigrationReviewWorkbook {
             Write-MigCsv -Rows $signIn[$dir].ToArray() -Path $file
             $lists.Add([pscustomobject]@{ Key = "$tag-SignInOnly"; Label = "Sign-in names only, changed in $where"; Directory = $dir; Change = 'UpnOnly'; UpdateUpn = $false; Count = $signIn[$dir].Count; File = $file })
         }
+    }
+    foreach ($list in $lists) {
+        $list | Add-Member -NotePropertyName OfflineRows -NotePropertyValue ($batchRows["$($list.Directory)|$($list.Change)"].ToArray())
     }
     $heldFile = ''
     if ($held.Count -gt 0) {

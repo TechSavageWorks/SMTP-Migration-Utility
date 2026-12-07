@@ -1055,6 +1055,7 @@ catch { }
 
           <DockPanel x:Name="CheckBar" Grid.Row="2" Margin="0,0,0,8">
             <Button x:Name="PreflightButton" DockPanel.Dock="Left" Content="Step 4: Check (no changes)" Style="{StaticResource Primary}" VerticalAlignment="Top"/>
+            <Button x:Name="LiveWorkbookCheckButton" DockPanel.Dock="Left" Content="Check live directory" Visibility="Collapsed" Margin="6,0,0,0" VerticalAlignment="Top" ToolTip="Verify current recipients and domain settings before applying changes."/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
               <Button x:Name="SetupHideButton" Content="Hide settings" Style="{StaticResource Quiet}" Margin="4,0,0,0" Visibility="Collapsed" ToolTip="Fold steps 2 and 3 to one line to give the list more room"/>
               <Button x:Name="HelpTipCheck" Tag="check" Content="?" Style="{StaticResource RoundIcon}" Margin="4,0,0,0" ToolTip="Show the guide for the check"/>
@@ -4378,7 +4379,7 @@ function Update-RollbackState {
 function Set-Busy {
     param([bool]$Busy)
     $state.Busy = $Busy
-    foreach ($name in @('PreflightButton', 'FindAllButton', 'BrowseCsvButton', 'GenerateReviewButton', 'WorkbookButton', 'StartReviewButton', 'BrowseOutputButton', 'RollbackPreviewButton', 'BrowseBackupButton',
+    foreach ($name in @('PreflightButton', 'LiveWorkbookCheckButton', 'FindAllButton', 'BrowseCsvButton', 'GenerateReviewButton', 'WorkbookButton', 'StartReviewButton', 'BrowseOutputButton', 'RollbackPreviewButton', 'BrowseBackupButton',
             'ConnectAdButton', 'ConnectCloudButton', 'CloudCheckButton', 'CloudInstallButton', 'SelfTestButton', 'SyncButton', 'DemoModeBox',
             'ExchConnectButton', 'RunReportButton', 'MbxPreviewButton', 'MovesPreviewButton', 'PickOuButton', 'PickGroupButton', 'RefreshDomainsButton')) {
         $ui[$name].IsEnabled = -not $Busy
@@ -4594,6 +4595,16 @@ if ($Server) { $ui.ServerBox.Text = $Server }
 # Event handlers
 # -----------------------------------------------------------------------------
 
+$state.LoadedWorkbookList = $null
+$discardWorkbookList = {
+    if ($null -ne $state.LoadedWorkbookList) {
+        $state.LoadedWorkbookList = $null
+        $ui.PreflightButton.Content = 'Step 4: Check (no changes)'
+        $ui.LiveWorkbookCheckButton.Visibility = 'Collapsed'
+    }
+}
+$ui.CsvBox.Add_TextChanged($discardWorkbookList)
+$ui.UseListRadio.Add_Checked($discardWorkbookList)
 $settingsChanged = { Update-ApplyState }
 foreach ($name in @('OldDomainBox', 'NewDomainBox', 'CsvBox', 'IdentityListBox', 'RoutingDomainBox')) { $ui[$name].Add_TextChanged($settingsChanged) }
 $ui.NewLocalPartBox.Add_SelectionChanged($settingsChanged)
@@ -5000,7 +5011,7 @@ function Show-MigrationReviewWizard {
             $generate.Visibility = 'Collapsed'
             $heading.Text = '2. Collect client decisions'
             $detail.Text = "Saved to $saved" + [Environment]::NewLine + [Environment]::NewLine +
-                'Send the workbook to the client. Ask them to mark their choices on Users Review and Groups Review, save the file, and return it. Open the completed workbook here, now or in a later session. Then load a list and run Step 4: Check before applying changes.'
+                'Send the workbook to the client. Ask them to mark their choices on Users Review and Groups Review, save the file, and return it. Open the completed workbook here, now or in a later session. Review the whole workbook offline or load a batch. Run a live directory check before applying changes.'
         }
         catch { $detail.Text = $_.Exception.Message }
         finally { $wizard.Cursor = $null }
@@ -5155,7 +5166,13 @@ function Start-PlanCheck {
     }
 }
 
-$ui.PreflightButton.Add_Click({ Start-PlanCheck })
+$ui.PreflightButton.Add_Click({
+        if ($null -ne $state.LoadedWorkbookList) {
+            $list = $state.LoadedWorkbookList
+            Show-RowsDialog -Heading "Workbook check: $($list.Label)" -Intro "$($list.Count) approved rows from the imported workbook. Addresses and decisions reflect the workbook. Run Check live directory to verify recipients, address availability and domain settings before applying." -Rows @($list.OfflineRows) -ReportName 'Workbook list check'
+        } else { Start-PlanCheck }
+    })
+$ui.LiveWorkbookCheckButton.Add_Click({ Start-PlanCheck })
 
 function Get-SelectedGuids {
     # Note: a function's empty array reaches the caller as $null. Callers wrap it in @().
