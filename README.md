@@ -195,7 +195,7 @@ The **Check this PC** button tells you what is missing. Automated tests run on W
 
 ## How to use
 
-For a client review, open **Migrate**, then **Step 3: Which accounts** and **Migration review wizard...**. Connect the discovery sources you need, confirm the current and new domains, and choose **Generate review workbook...**. Send the Excel file to the client for their choices. When they return it, reopen the wizard, choose **Open completed workbook...**, load a list, and run **Step 4: Check (no changes)** to preview the selected changes.
+For a client review, connect the discovery sources you need and select **Migration review wizard...** on **Connect**. You can also open it from **Migrate** under **Which accounts**. Confirm the current and new domains, and choose **Generate review workbook...**. Send the Excel file to the client for their choices. When they return it, reopen the wizard, choose **Open completed workbook...**, load a list, and run **Step 4: Check (no changes)** to preview the selected changes.
 
 - **Connect:** click **Connect** under Active Directory, and under Exchange Online too for cloud-only mailboxes or groups. **Domains found** lists what it found.
 - **What to change:** pick the old and new domain and choose **Email addresses** or **Sign-in names only**.

@@ -47,18 +47,10 @@ if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne [System.Thr
 
 # Console window helper: the launcher's console is hidden once the window is up,
 # and shown again if something goes wrong, so errors are never invisible.
-try {
-    Add-Type -Namespace SmtpMigrationGui -Name Native -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow();
-[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr hWnd, int nCmdShow);
-'@ -ErrorAction Stop
-}
-catch { }
-
 function Set-ConsoleVisible([bool]$Visible) {
     try {
-        $h = [SmtpMigrationGui.Native]::GetConsoleWindow()
-        if ($h -ne [IntPtr]::Zero) { [void][SmtpMigrationGui.Native]::ShowWindow($h, $(if ($Visible) { 5 } else { 0 })) }
+        $h = [SmtpMigrationUtility.Shell]::GetConsoleWindow()
+        if ($h -ne [IntPtr]::Zero) { [void][SmtpMigrationUtility.Shell]::ShowWindow($h, $(if ($Visible) { 5 } else { 0 })) }
     }
     catch { }
 }
@@ -72,11 +64,12 @@ try {
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # Files extracted from a downloaded zip are "blocked"; unblock ours so they load cleanly.
-try { Get-ChildItem -LiteralPath $PSScriptRoot -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch { }
+if (-not $LauncherPath) {
+    try { Get-ChildItem -LiteralPath $PSScriptRoot -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch { }
+}
 
 Import-Module (Join-Path $PSScriptRoot 'SmtpMigration\SmtpMigration.psd1') -Force
 . (Join-Path $PSScriptRoot 'Samples\DemoDirectory.ps1')
-. (Join-Path $PSScriptRoot 'SelfTest\Invoke-SelfTest.ps1')
 . (Join-Path $PSScriptRoot 'AppUpdates.ps1')
 . (Join-Path $PSScriptRoot 'HelpGuide.ps1')
 . (Join-Path $PSScriptRoot 'GuiExtras.ps1')
@@ -91,6 +84,8 @@ $script:ShownInFront = $false
 try {
     if (-not ('SmtpMigrationUtility.Shell' -as [type])) {
         Add-Type -Namespace SmtpMigrationUtility -Name Shell -MemberDefinition @"
+[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow();
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr hWnd, int nCmdShow);
 [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
 public static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -820,8 +815,11 @@ catch { }
       <TabItem Header="1  Connect">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,0,16" MaxWidth="1320" HorizontalAlignment="Left">
-            <TextBlock Text="Connect" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,4"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14" Text="Connect to where the accounts live. Nothing is changed by connecting. Most organisations only need Active Directory; Exchange Online is for cloud-only mailboxes and groups."/>
+            <DockPanel Margin="0,0,0,4">
+              <Button x:Name="StartReviewButton" DockPanel.Dock="Right" Content="Migration review wizard..." VerticalAlignment="Center" ToolTip="Create a client workbook from connected directories or open a returned workbook."/>
+              <TextBlock Text="Connect" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14" Text="Connect the directories you want to review. You can open a completed client workbook without connecting."/>
             <Grid x:Name="ConnectGrid">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -1531,7 +1529,8 @@ try {
 $ui = @{}
 $script:XamlNames = New-Object System.Collections.Generic.List[string]
 foreach ($node in $xaml.SelectNodes('//*[@*[local-name()="Name"]][not(ancestor::*[local-name()="ControlTemplate" or local-name()="DataTemplate"])]')) {
-    $name = $node.Attributes | Where-Object { $_.LocalName -eq 'Name' } | Select-Object -First 1 -ExpandProperty Value
+    $name = $node.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml')
+    if (-not $name) { $name = $node.GetAttribute('Name') }
     $ui[$name] = $window.FindName($name)
     $script:XamlNames.Add($name)
 }
@@ -4379,7 +4378,7 @@ function Update-RollbackState {
 function Set-Busy {
     param([bool]$Busy)
     $state.Busy = $Busy
-    foreach ($name in @('PreflightButton', 'FindAllButton', 'BrowseCsvButton', 'GenerateReviewButton', 'WorkbookButton', 'BrowseOutputButton', 'RollbackPreviewButton', 'BrowseBackupButton',
+    foreach ($name in @('PreflightButton', 'FindAllButton', 'BrowseCsvButton', 'GenerateReviewButton', 'WorkbookButton', 'StartReviewButton', 'BrowseOutputButton', 'RollbackPreviewButton', 'BrowseBackupButton',
             'ConnectAdButton', 'ConnectCloudButton', 'CloudCheckButton', 'CloudInstallButton', 'SelfTestButton', 'SyncButton', 'DemoModeBox',
             'ExchConnectButton', 'RunReportButton', 'MbxPreviewButton', 'MovesPreviewButton', 'PickOuButton', 'PickGroupButton', 'RefreshDomainsButton')) {
         $ui[$name].IsEnabled = -not $Busy
@@ -4671,6 +4670,10 @@ $ui.DemoModeBox.Add_Click({
     })
 
 # --- Connect page extras -------------------------------------------------------
+$ui.StartReviewButton.Add_Click({
+        $ui.Tabs.SelectedIndex = 1
+        Show-MigrationReviewWizard
+    })
 $ui.GoMigrateButton.Add_Click({ $ui.Tabs.SelectedIndex = 1 })
 $ui.RefreshDomainsButton.Add_Click({
         Invoke-Guarded 'Could not read the domains.' { Update-DomainInfo; Set-Status 'Domains refreshed.' 100 }
@@ -4865,6 +4868,7 @@ $ui.SelfTestButton.Add_Click({
         Invoke-Guarded 'Self-test could not run.' {
             Write-Log 'Self-test: running against built-in sample data (nothing real is touched)...'
             Clear-Plan
+            . (Join-Path $PSScriptRoot 'SelfTest\Invoke-SelfTest.ps1')
             $results = @(Invoke-SmtpMigrationSelfTest -OnResult {
                     param($r)
                     Write-Log ("  {0}  {1}{2}" -f $r.Result, $r.Test, $(if ($r.Detail) { " - $($r.Detail)" } else { '' }))
@@ -5699,10 +5703,6 @@ $window.Add_ContentRendered({
         $script:AppStarted = $true
         # The startup check runs in the background and never delays the window.
         Start-AppUpdateCheck -Reason Startup
-        # First use: open the built-in guide once, after the window has settled.
-        if (-not $DemoMode -and -not $UpdatePreview -and $env:SMTPMIGRATION_NO_DIALOGS -ne '1') {
-            [void]$window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [action] { try { Show-FirstRunGuide } catch { Write-Log "Guide: $($_.Exception.Message)" } })
-        }
     })
 
 Update-ConnectionText
