@@ -3608,10 +3608,3 @@ function Initialize-GuiExtras {
     $ui.ConfirmTypedRadio.Add_Click($pickStyle)
 }
 
-function Show-FirstRunGuide {
-    # Opens the guide once, the first time the app is used.
-    if ([string]$script:AppSettings.GuideSeen -eq '1') { return }
-    $script:AppSettings.GuideSeen = '1'
-    Save-AppSettings -DataRoot $DataRoot -Settings $script:AppSettings
-    Show-HelpGuide -Key 'welcome'
-}

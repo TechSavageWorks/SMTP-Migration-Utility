@@ -76,6 +76,8 @@ function Write-MigXlsxFile {
         return '<c r="' + $Ref + '" t="inlineStr"' + $styleAttr + '><is><t xml:space="preserve">' + (ConvertTo-MigXmlText $Text) + '</t></is></c>'
     }
     $review = $SheetOnly -or $null -ne $GroupSheet
+    # Excel protection flags prohibit the named operation when set to 1.
+    $protection = '<sheetProtection sheet="1" objects="1" scenarios="1" selectLockedCells="1" selectUnlockedCells="0" autoFilter="0"/>'
     $headerRow = 1
     if ($review) { $headerRow = 5 }
     $count = @($Headings).Count
@@ -116,7 +118,8 @@ function Write-MigXlsxFile {
             $style = 0
             if ($review) {
                 $style = $(if ($n % 2) { 5 } else { 4 })
-                if ($Headings[$c] -in @('Email Domain Update','UPN Update','Client Notes')) { $style = 6 }
+                if ($Headings[$c] -eq 'Client Notes' -or
+                    ($Headings[$c] -in @('Email Domain Update','UPN Update') -and $v -ne 'N/A')) { $style = 12 }
                 elseif ($Headings[$c] -like 'Proposed*' -and $v) { $style = 7 }
                 elseif ($Headings[$c] -eq 'Review Notes' -and $v) { $style = 11 }
             }
@@ -142,6 +145,7 @@ function Write-MigXlsxFile {
     if ($review) {
         $edge = ConvertTo-MigXlsxColumnName $count
         $merges = '<mergeCells count="6"><mergeCell ref="A1:'+ $edge +'1"/><mergeCell ref="A2:'+ $edge +'2"/><mergeCell ref="A3:'+ $edge +'3"/>'+ $sectionMerges +'</mergeCells>'
+        $sheet1 = $sheet1.Replace('</sheetData>', '</sheetData>'+ $protection)
         $tabColor = if ($SheetOnly) { 'FF69478A' } else { 'FF16756B' }
         $sheet1 = $sheet1.Replace('<sheetViews>', '<sheetPr><tabColor rgb="'+$tabColor+'"/></sheetPr><sheetViews>')
         $sheet1 = $sheet1.Replace('ySplit="1" topLeftCell="A2"', 'xSplit="3" ySplit="5" topLeftCell="D6"').Replace('activePane="bottomLeft"', 'activePane="bottomRight"').Replace('ref="A1:', 'ref="A5:').Replace('</worksheet>', $merges + '</worksheet>').Replace('<sheetView workbookViewId="0">','<sheetView workbookViewId="0" showGridLines="0">')
@@ -230,16 +234,19 @@ function Write-MigXlsxFile {
         & $addSummaryRow 21 @((& $cellText 'A21' 'Open Users Review' 9),(& $cellText 'D21' 'Open Groups Review' 10)) 30
         $links = '<hyperlinks><hyperlink ref="A21" location="&apos;Users Review&apos;!A5" display="Open Users Review"/><hyperlink ref="D21" location="&apos;Groups Review&apos;!A5" display="Open Groups Review"/></hyperlinks>'
         $parts[6].Text = $x + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><tabColor rgb="FF203864"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="28" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="4" customWidth="1"/><col min="4" max="6" width="29" customWidth="1"/></cols><sheetData>'+ $summary.ToString() +'</sheetData><mergeCells count="10"><mergeCell ref="A16:F16"/><mergeCell ref="A20:F20"/><mergeCell ref="A21:B21"/><mergeCell ref="D21:F21"/><mergeCell ref="A1:F1"/><mergeCell ref="A2:F2"/><mergeCell ref="A11:F11"/><mergeCell ref="A12:F12"/><mergeCell ref="A13:F13"/><mergeCell ref="A14:F14"/></mergeCells>'+ $links +'</worksheet>'
+        $parts[6].Text = $parts[6].Text.Replace('</sheetData>', '</sheetData>'+ $protection)
         $parts[2].Text = $parts[2].Text.Replace('<sheet name="Report" sheetId="1" r:id="rId1"/><sheet name="About" sheetId="2" r:id="rId2"/>','<sheet name="Project Review Summary" sheetId="2" r:id="rId2"/><sheet name="Report" sheetId="1" r:id="rId1"/>')
         $fonts = '<fonts count="3"><font><sz val="11"/><name val="Calibri"/><color rgb="FF20354D"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFFFFFFF"/></font><font><b/><sz val="19"/><name val="Calibri"/><color rgb="FFFFFFFF"/></font></fonts>'
         $fills = '<fills count="12"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
         foreach ($color in @('183653','176D75','F1F5F9','FFFFFF','FFF1BE','DBF1EC','926010','147369','674887','FCE1D8')) {
             $fills += '<fill><patternFill patternType="solid"><fgColor rgb="FF'+$color+'"/><bgColor indexed="64"/></patternFill></fill>'
         }
-        $formats = '<cellXfs count="12">'
+        $formats = '<cellXfs count="13">'
         foreach ($pair in @(@(0,0),@(1,3),@(2,2),@(1,2),@(0,5),@(0,4),@(0,6),@(0,7),@(1,8),@(1,9),@(1,10),@(0,11))) {
             $formats += '<xf numFmtId="0" fontId="'+$pair[0]+'" fillId="'+$pair[1]+'" borderId="0" xfId="0" applyFill="1" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>'
         }
+        # Style 12 applies only to editable review inputs. Summary cells reuse the locked gold fill.
+        $formats += '<xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1" applyAlignment="1" applyProtection="1"><alignment vertical="center"/><protection locked="0"/></xf>'
         $parts[4].Text = ($styles -replace '<fonts.*?</fonts>',$fonts -replace '<fills.*?</fills>',($fills+'</fills>') -replace '<cellXfs.*?</cellXfs>',($formats+'</cellXfs>'))
         $dxfs = '<dxfs count="4">'
         foreach ($color in @('C6E9D5','F7D8D5','FFE39C','E6EAF0')) {

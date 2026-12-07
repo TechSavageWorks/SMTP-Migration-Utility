@@ -4,6 +4,8 @@ Current state for whoever continues this app. Read [AGENTS.md](AGENTS.md) first.
 
 ## Current version
 
+- **1.4.2** streamlines packaged startup and adds a review wizard shortcut on Connect. The optimized control lookup produced the same names for all 213 controls in the revised window.
+
 - **1.4.1** adds decision progress, review-note counts, sheet links and color-coded review sections to the client workbook. The generated demo workbook was read back with 12 rows. Version 1.4.0 added the Migrate review wizard (PR 34, packaged-window CI passed at 1f10a14).
 
 - **1.2.3** records attempted writes before updating each account, checks routing address drift before Undo, and uses the approved aliases in Apply. The built-in demo self-test passed all 22 checks on Windows PowerShell 5.1 for these changes. The signed release and package checks run in GitHub Actions.
