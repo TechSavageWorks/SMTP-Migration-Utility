@@ -1244,7 +1244,7 @@ catch { }
           </WrapPanel>
 
           <Thumb x:Name="Step5Sizer" Grid.Row="5" Style="{StaticResource Grip}" ToolTip="Drag down to fold Step 5 to one line, drag up to open it again. Double-click to switch."/>
-          <Border x:Name="Step5Card" Grid.Row="6" Style="{StaticResource Card}" Padding="16,8" Margin="0,4,0,8">
+          <Border x:Name="Step5Card" Grid.Row="6" Style="{StaticResource Card}" Padding="16,4" Margin="0,0,0,8">
             <StackPanel>
               <DockPanel>
                 <Button x:Name="HelpTipApply" Tag="apply" DockPanel.Dock="Right" Content="?" Style="{StaticResource RoundIcon}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show the guide for this part"/>
@@ -1840,7 +1840,7 @@ function Set-MigrateLayout {
         $namesFixed = ($script:AppSettings.Layout -and $script:AppSettings.Layout.ContainsKey('NamesHeight'))
         $ui.IdentityListBox.Height = Get-NamesHeight
         $ui.MigrateGrid.UpdateLayout()
-        $fixed = [Math]::Max($ui.CheckBar.ActualHeight, 36) + 8 + [Math]::Max($ui.Step5Card.ActualHeight, $(if ($step5Folded) { 44 } else { 100 })) + 12 + $ui.Step5Sizer.Height + $listMin
+        $fixed = [Math]::Max($ui.CheckBar.ActualHeight, 36) + 8 + [Math]::Max($ui.Step5Card.ActualHeight, $(if ($step5Folded) { 44 } else { 100 })) + 8 + $ui.Step5Sizer.Height + $listMin
         if ($state.Preflight) { $fixed += [Math]::Max($ui.PlanActions.ActualHeight, 40) + 8 }
         $room = $view - $fixed
         if ($collapsed) {
