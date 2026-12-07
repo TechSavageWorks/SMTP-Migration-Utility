@@ -184,9 +184,11 @@ function New-MigProxyAddressSet {
         [Parameter(Mandatory = $true)][string]$OldPrimary,
         [Parameter(Mandatory = $true)][string]$NewPrimary,
         [Parameter(Mandatory = $true)][string]$OldDomain,
-        [Parameter(Mandatory = $true)][string]$NewDomain
+        [Parameter(Mandatory = $true)][string]$NewDomain,
+        [AllowEmptyCollection()][string[]]$ApprovedAliases
     )
 
+    $useApprovedAliases = $PSBoundParameters.ContainsKey('ApprovedAliases')
     $result = New-Object System.Collections.Generic.List[string]
     $seen = @{}
 
@@ -212,11 +214,12 @@ function New-MigProxyAddressSet {
         & $addAlias $email
 
         $parts = Split-MigAddress -Address $email
-        if ($null -ne $parts -and $parts.Domain -ieq $OldDomain) {
+        if (-not $useApprovedAliases -and $null -ne $parts -and $parts.Domain -ieq $OldDomain) {
             & $addAlias "$($parts.Local)@$NewDomain"
         }
     }
 
+    foreach ($alias in $ApprovedAliases) { & $addAlias $alias }
     & $addAlias $OldPrimary
     $result.Add("SMTP:$NewPrimary")
 
@@ -998,7 +1001,7 @@ function Save-SmtpMigrationPreflight {
     }
 
     $document = [pscustomobject]@{
-        FormatVersion = 3
+        FormatVersion = 4
         Tool          = 'SmtpMigration'
         Kind          = 'Addresses'
         Settings      = $Preflight.Settings
@@ -1024,7 +1027,26 @@ function Save-SmtpMigrationPreflight {
     Write-MigCsv -Rows $csvRows -Path $paths.BackupCsv
     Write-MigCsv -Rows @($Preflight.Plan) -Path $paths.PlanCsv
 
+    $Preflight | Add-Member -NotePropertyName ApplyJournal -NotePropertyValue (Join-Path (Get-Item -LiteralPath $OutputFolder -ErrorAction Stop).FullName 'Apply-Journal.txt') -Force
     return $paths
+}
+
+function Write-MigApplyJournal {
+    param([string]$Path, [string]$ObjectGUID)
+
+    if (-not $Path) { return }
+    if (-not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $Path) 'PreChange-Backup.json') -PathType Leaf)) {
+        throw 'The pre-change backup is missing. Run the check again before applying changes.'
+    }
+    $id = [guid]::Parse($ObjectGUID)
+    # Start on a new line so a previous interrupted append cannot hide this record.
+    $bytes = [Text.Encoding]::ASCII.GetBytes([Environment]::NewLine + $id.ToString() + [Environment]::NewLine)
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+    try {
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush($true)
+    }
+    finally { $stream.Dispose() }
 }
 
 function Write-MigCsv {
@@ -1074,6 +1096,7 @@ function Invoke-SmtpMigrationApply {
     $oldDomain = $settings.OldDomain
     $change = $(if ($settings.PSObject.Properties['Change'] -and $settings.Change) { [string]$settings.Change } else { 'Smtp' })
 
+    $journal = Get-MigString $Preflight 'ApplyJournal'
     $ready = @($Preflight.Plan | Where-Object { $_.Status -eq 'READY' })
     $results = New-Object System.Collections.Generic.List[object]
     $index = 0
@@ -1113,6 +1136,7 @@ function Invoke-SmtpMigrationApply {
                     if ($routingConflictsNow.Count -gt 0) { throw "Address conflict appeared after preflight: $($routingConflictsNow -join ' | '). Nothing was written." }
                 }
 
+                Write-MigApplyJournal -Path $journal -ObjectGUID $item.ObjectGUID
                 $written = $true
                 if ($routingAddress -and -not ($liveProxies -icontains "smtp:$routingAddress")) {
                     Set-MigProxyAndMail -ObjectGUID $item.ObjectGUID -Directory AD -ProxyAddresses @($liveProxies + @("smtp:$routingAddress")) -Mail (Get-MigString $obj 'mail')
@@ -1146,6 +1170,7 @@ function Invoke-SmtpMigrationApply {
                 }
                 $upnConflictsNow = @(Get-MigConflicts -Addresses @($item.ProposedUPN) -ExcludeObjectGUID $item.ObjectGUID -Directory $directory)
                 if ($upnConflictsNow.Count -gt 0) { throw "Sign-in name conflict appeared after preflight: $($upnConflictsNow -join ' | '). Nothing was written." }
+                Write-MigApplyJournal -Path $journal -ObjectGUID $item.ObjectGUID
                 $written = $true
                 Set-MigUpn -ObjectGUID $item.ObjectGUID -UserPrincipalName $item.ProposedUPN -Directory $directory
                 $upnResult = 'Updated'
@@ -1174,7 +1199,8 @@ function Invoke-SmtpMigrationApply {
             }
 
             $oldAddressesBefore = @(Get-MigDomainAddresses -ProxyAddresses $proxies -Domain $oldDomain)
-            $newAddresses = @(Get-MigNewDomainAddresses -ProxyAddresses $proxies -OldDomain $oldDomain -NewDomain $newDomain -NewPrimary $item.ProposedPrimarySMTP)
+            $approvedAliases = @(([string]$item.NewAliases -split '; ') | Where-Object { $_ })
+            $newAddresses = @($item.ProposedPrimarySMTP) + $approvedAliases
 
             $toCheck = @($newAddresses)
             if ($doUpn -and ($item.ProposedUPN -ine $item.ProposedPrimarySMTP)) { $toCheck += $item.ProposedUPN }
@@ -1183,8 +1209,9 @@ function Invoke-SmtpMigrationApply {
                 throw "Address conflict appeared after preflight: $($conflicts -join ' | '). Nothing was written."
             }
 
-            $newProxies = @(New-MigProxyAddressSet -ProxyAddresses $proxies -OldPrimary $item.CurrentPrimarySMTP -NewPrimary $item.ProposedPrimarySMTP -OldDomain $oldDomain -NewDomain $newDomain)
+            $newProxies = @(New-MigProxyAddressSet -ProxyAddresses $proxies -OldPrimary $item.CurrentPrimarySMTP -NewPrimary $item.ProposedPrimarySMTP -OldDomain $oldDomain -NewDomain $newDomain -ApprovedAliases $approvedAliases)
 
+            Write-MigApplyJournal -Path $journal -ObjectGUID $item.ObjectGUID
             $written = $true    # from here on a failure may leave a partial change
             Set-MigProxyAndMail -ObjectGUID $item.ObjectGUID -Directory $directory -ProxyAddresses $newProxies -Mail $item.ProposedPrimarySMTP
             $addressesDone = $true
@@ -1318,20 +1345,31 @@ function Get-SmtpMigrationRollbackPlan {
     $entries = @($document.Objects | Where-Object { $null -ne $_ })
     if ($ObjectGUID) { $entries = @($entries | Where-Object { $ObjectGUID -contains $_.ObjectGUID }) }
 
-    # The backup holds every account the check looked at, including ones the run then skipped
-    # or left out. When the run's results are beside it, only accounts the run wrote to are undone,
-    # so a later, unrelated change to a skipped account is never reverted by mistake.
-    $changedByRun = $null
+    # The backup includes skipped and excluded objects. Limit Undo to attempted writes.
+    $changedByRun = @{}
+    $missingLegacyResults = $false
     if (-not $AllObjects) {
-        $resultsPath = Join-Path (Split-Path -Parent $BackupPath) 'PostChange-Results.csv'
-        if (Test-Path -LiteralPath $resultsPath -PathType Leaf) {
-            $changedByRun = @{}
-            foreach ($r in @(Import-Csv -LiteralPath $resultsPath)) {
-                if ($null -eq $r) { continue }
-                $g = Get-MigString $r 'ObjectGUID'
-                if (-not $g) { continue }
-                if ((Get-MigString $r 'Result') -eq 'SUCCESS' -or ((Get-MigString $r 'PartialChange') -and (Get-MigString $r 'PartialChange') -ne 'No')) { $changedByRun[$g] = $true }
+        $folder = Split-Path -Parent (Get-Item -LiteralPath $BackupPath -ErrorAction Stop).FullName
+        if ((Get-MigString $document 'FormatVersion') -eq '4') {
+            $journalPath = Join-Path $folder 'Apply-Journal.txt'
+            if (Test-Path -LiteralPath $journalPath -PathType Leaf) {
+                foreach ($line in (Get-Content -LiteralPath $journalPath -ErrorAction Stop)) {
+                    $id = [guid]::Empty
+                    if ([guid]::TryParseExact($line, 'D', [ref]$id)) { $changedByRun[$id.ToString()] = $true }
+                }
             }
+        }
+        else {
+            $resultsPath = Join-Path $folder 'PostChange-Results.csv'
+            if (Test-Path -LiteralPath $resultsPath -PathType Leaf) {
+                foreach ($r in @(Import-Csv -LiteralPath $resultsPath -ErrorAction Stop)) {
+                    if ($null -eq $r) { continue }
+                    $g = Get-MigString $r 'ObjectGUID'
+                    if (-not $g) { continue }
+                    if ((Get-MigString $r 'Result') -eq 'SUCCESS' -or ((Get-MigString $r 'PartialChange') -and (Get-MigString $r 'PartialChange') -ne 'No')) { $changedByRun[$g] = $true }
+                }
+            }
+            else { $missingLegacyResults = $true }
         }
     }
 
@@ -1438,9 +1476,15 @@ function Get-SmtpMigrationRollbackPlan {
                 $notes.Add("The original UPN is now used elsewhere: $($upnOwners -join ' | ')")
             }
         }
-        if ($differs -and $row.Status -eq 'RESTORE' -and $null -ne $changedByRun -and -not $changedByRun.ContainsKey([string]$entry.ObjectGUID)) {
-            $row.Status = 'NOT CHANGED BY RUN'
-            $notes.Insert(0, 'This run did not change this account, so it is left alone. It differs from the backup because of some other change.')
+        if ($differs -and $row.Status -eq 'RESTORE' -and -not $AllObjects -and -not $changedByRun.ContainsKey([string]$entry.ObjectGUID)) {
+            if ($missingLegacyResults) {
+                $row.Status = 'BLOCKED'
+                $notes.Insert(0, 'This older backup has no results file. Verify the changes against the backup before restoring this account manually.')
+            }
+            else {
+                $row.Status = 'NOT CHANGED BY RUN'
+                $notes.Insert(0, 'No write to this account was recorded for this run, so it is left alone.')
+            }
         }
         $row.Note = $notes -join ' '
 
@@ -1522,7 +1566,10 @@ function Invoke-SmtpMigrationRollback {
             }
             $liveToRemove = @($liveCompare | Where-Object { $backupCompare -cnotcontains $_ }) -join '; '
             $liveUpn = $(if ($isGroup) { '' } else { Get-MigString $live 'UserPrincipalName' })
-            if ($liveToRemove -cne [string]$item.AddressesToRemove -or (Get-MigString $live 'mail') -cne [string]$item.CurrentMail -or $liveUpn -cne [string]$item.CurrentUPN) {
+            $liveToRestore = @($backupCompare | Where-Object { $liveCompare -cnotcontains $_ }) -join '; '
+            $targetChanged = [bool](Get-MigProp $item 'HasTargetBackup') -and ((Get-MigString $live 'targetAddress') -cne (Get-MigString $item 'CurrentTargetAddress'))
+            if ($liveToRemove -cne [string]$item.AddressesToRemove -or $liveToRestore -cne [string]$item.AddressesToRestore -or
+                (Get-MigString $live 'mail') -cne [string]$item.CurrentMail -or $liveUpn -cne [string]$item.CurrentUPN -or $targetChanged) {
                 throw 'The account changed after the undo preview. Nothing was written. Preview the backup again.'
             }
 

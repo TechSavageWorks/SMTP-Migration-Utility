@@ -248,6 +248,22 @@ Describe 'Apply' {
         $after.proxyAddresses | Should -Contain 'X500:/o=Org/ou=Exchange/cn=Recipients/cn=jsmith'
     }
 
+    It 'applies the chosen address and skips only the conflicting generated alias' {
+        $owner = New-SmtpMigrationFakeObject -Type User -SamAccountName 'owner' -ProxyAddresses @('SMTP:jsmith@new.example.gov')
+        New-TestDirectory @($script:John, $owner)
+        $target = [pscustomobject]@{ Username = 'jsmith'; NewEmailAddress = 'john@new.example.gov'; AddressChosenInApp = 'Yes' }
+        $p = Invoke-SmtpMigrationPreflight -Targets @($target) -OldDomain $script:Old -NewDomain $script:New
+        $p.Plan[0].Status | Should -Be 'READY'
+
+        $r = @(Invoke-SmtpMigrationApply -Preflight $p -Confirmation 'APPLY')
+        $r[0].Result | Should -Be 'SUCCESS'
+        $after = Get-Fake $script:JohnGuid
+        $after.proxyAddresses | Should -Contain 'SMTP:john@new.example.gov'
+        $after.proxyAddresses | Should -Contain 'smtp:john.smith@new.example.gov'
+        $after.proxyAddresses | Should -Contain 'smtp:jsmith@old.example.com'
+        $after.proxyAddresses | Should -Not -Contain 'smtp:jsmith@new.example.gov'
+    }
+
     It 'does not write if the object changed after preflight' {
         $p = Invoke-SmtpMigrationPreflight -Targets $script:targets -OldDomain $script:Old -NewDomain $script:New
         Set-SmtpMigrationFakeObjectValue -ObjectGUID $script:JohnGuid -Property proxyAddresses -Value @('SMTP:someone.else@old.example.com')
@@ -347,6 +363,34 @@ Describe 'Backup files and rollback' {
         $after.proxyAddresses | Should -Be $script:John.proxyAddresses
         $after.mail | Should -Be 'john.smith@old.example.com'
         $after.UserPrincipalName | Should -Be 'jsmith@corp.local'
+    }
+
+    It 'limits Undo to journaled accounts when results are missing' {
+        $janeGuid = '33333333-3333-3333-3333-333333333333'
+        $jane = New-SmtpMigrationFakeObject -Type User -SamAccountName 'jane' -ObjectGUID $janeGuid -ProxyAddresses @('SMTP:jane@old.example.com')
+        New-TestDirectory @($script:John, $jane)
+        $p = Invoke-SmtpMigrationPreflight -Targets @(Import-SmtpMigrationTargets -Identity @('jsmith', 'jane')) -OldDomain $script:Old -NewDomain $script:New
+        $paths = Save-SmtpMigrationPreflight -Preflight $p -OutputFolder (Join-Path $TestDrive 'interrupted')
+        Set-SmtpMigrationPlanInclusion -Preflight $p -ObjectGUID @($janeGuid) -Include $false | Out-Null
+        Invoke-SmtpMigrationApply -Preflight $p -Confirmation 'APPLY' | Out-Null
+        Set-SmtpMigrationFakeObjectValue -ObjectGUID $janeGuid -Property mail -Value 'jane@example.org'
+
+        Test-Path -LiteralPath $paths.ResultsCsv | Should -BeFalse
+        $rb = @(Get-SmtpMigrationRollbackPlan -BackupPath $paths.BackupJson)
+        ($rb | Where-Object ObjectGUID -eq $script:JohnGuid).Status | Should -Be 'RESTORE'
+        ($rb | Where-Object ObjectGUID -eq $janeGuid).Status | Should -Be 'NOT CHANGED BY RUN'
+    }
+
+    It 'blocks all rollback writes if the routing address changed after preview' {
+        Invoke-SmtpMigrationApply -Preflight $script:p -Confirmation 'APPLY' | Out-Null
+        $rb = @(Get-SmtpMigrationRollbackPlan -BackupPath $script:paths.BackupJson)
+        Set-SmtpMigrationFakeObjectValue -ObjectGUID $script:JohnGuid -Property targetAddress -Value 'SMTP:external@example.org'
+
+        $res = @(Invoke-SmtpMigrationRollback -RollbackPlan $rb -Confirmation 'ROLLBACK')
+        $res[0].Result | Should -Be 'FAILED'
+        $res[0].Error | Should -BeLike '*changed after the undo preview*'
+        (Get-Fake $script:JohnGuid).mail | Should -Be 'john.smith@new.example.gov'
+        (Get-Fake $script:JohnGuid).targetAddress | Should -Be 'SMTP:external@example.org'
     }
 
     It 'rejects a file that is not one of its backups' {
