@@ -3096,7 +3096,19 @@ function Show-InlineWorkbook {
     Update-ApplyState
     $ui.WorkbookGrid.Tag = "Offline workbook: $Label"
     $ui.WorkbookGrid.ItemsSource = $Rows
-    $ui.WorkbookFilter.ItemsSource = @('All') + @($Rows | ForEach-Object { $_.Status } | Sort-Object -Unique)
+    $groups = @($Rows | Group-Object Status)
+    $ui.WorkbookFilter.ItemsSource = @('All') + @($groups | ForEach-Object { $_.Name } | Sort-Object)
+    $colors = @{
+        'Will change' = @('B.Green', 'B.GreenSoft')
+        'To look at' = @('B.Amber', 'B.AmberSoft')
+        'Stays as it is' = @('B.Red', 'B.RedSoft')
+        'Nothing to change' = @('B.Muted', 'B.Surface2')
+    }
+    $chips = foreach ($group in $groups) {
+        $color = $colors[$group.Name]
+        @{ Text = "$($group.Name): $($group.Count)"; Brush = $color[0]; Soft = $color[1]; Filter = $group.Name; Tip = "Show rows marked $($group.Name)" }
+    }
+    Show-SummaryChips (@($chips) + @(@{ Text = "All: $($Rows.Count)"; Brush = 'B.Accent'; Soft = 'B.AccentSoft'; Filter = 'All'; Tip = 'Show every workbook row' }))
     $ui.WorkbookFilter.SelectedIndex = 0
     $ui.SummaryText.Text = "$($Rows.Count) workbook rows"
     $state.SetupCollapsed = $true

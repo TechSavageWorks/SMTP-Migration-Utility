@@ -4,6 +4,8 @@ Current state for whoever continues this app. Read [AGENTS.md](AGENTS.md) first.
 
 ## Current version
 
+- **1.4.5** adds color-coded workbook rows and filter counts and gives the Step 5 resize handle its own row. Verified the four decision brushes, count filtering and horizontal scrolling in the Windows interface at 1280 x 768 with both themes and Step 5 expanded and collapsed.
+
 - **1.4.2** streamlines packaged startup and adds a review wizard shortcut on Connect. The optimized control lookup produced the same names for all 213 controls in the revised window.
 
 - **1.4.1** adds decision progress, review-note counts, sheet links and color-coded review sections to the client workbook. The generated demo workbook was read back with 12 rows. Version 1.4.0 added the Migrate review wizard (PR 34, packaged-window CI passed at 1f10a14).
