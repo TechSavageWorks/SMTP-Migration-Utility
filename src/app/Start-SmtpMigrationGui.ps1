@@ -751,6 +751,14 @@ catch { }
         </Trigger>
       </Style.Triggers>
     </Style>
+    <Style x:Key="WorkbookDecisionRows" TargetType="DataGridRow">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Status}" Value="Will change"><Setter Property="Background" Value="{DynamicResource B.GreenSoft}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Status}" Value="To look at"><Setter Property="Background" Value="{DynamicResource B.AmberSoft}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Status}" Value="Stays as it is"><Setter Property="Background" Value="{DynamicResource B.RedSoft}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Status}" Value="Nothing to change"><Setter Property="Background" Value="{DynamicResource B.Surface2}"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
     <Style x:Key="StatusRows" TargetType="DataGridRow">
       <Style.Triggers>
         <DataTrigger Binding="{Binding Status}" Value="READY"><Setter Property="Background" Value="{DynamicResource B.GreenSoft}"/></DataTrigger>
@@ -906,6 +914,7 @@ catch { }
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*" MinHeight="120"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
@@ -1075,7 +1084,7 @@ catch { }
                        Text="Run the check to list the accounts here. Nothing is changed by the check."/>
           </Border>
 
-          <DataGrid x:Name="WorkbookGrid" Grid.Row="3" Visibility="Collapsed" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" EnableRowVirtualization="True" SelectionMode="Extended">
+          <DataGrid x:Name="WorkbookGrid" RowStyle="{StaticResource WorkbookDecisionRows}" Grid.Row="3" Visibility="Collapsed" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" EnableRowVirtualization="True" SelectionMode="Extended">
             <DataGrid.Columns>
               <DataGridTextColumn Header="Workbook decision" Binding="{Binding Status}" Width="SizeToHeader" MinWidth="60"/>
               <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="SizeToHeader" MinWidth="155"/>
@@ -1234,8 +1243,8 @@ catch { }
             <Button x:Name="HelpTipPilot" Tag="pilot" Content="?" Style="{StaticResource RoundIcon}" Margin="0,0,8,6" ToolTip="Show the guide for pilots, batches and reports"/>
           </WrapPanel>
 
-          <Thumb x:Name="Step5Sizer" Grid.Row="5" Style="{StaticResource Grip}" VerticalAlignment="Top" Margin="0,-8,0,0" Panel.ZIndex="5" ToolTip="Drag down to fold Step 5 to one line, drag up to open it again. Double-click to switch."/>
-          <Border x:Name="Step5Card" Grid.Row="5" Style="{StaticResource Card}" Padding="16,8" Margin="0,4,0,8">
+          <Thumb x:Name="Step5Sizer" Grid.Row="5" Style="{StaticResource Grip}" ToolTip="Drag down to fold Step 5 to one line, drag up to open it again. Double-click to switch."/>
+          <Border x:Name="Step5Card" Grid.Row="6" Style="{StaticResource Card}" Padding="16,8" Margin="0,4,0,8">
             <StackPanel>
               <DockPanel>
                 <Button x:Name="HelpTipApply" Tag="apply" DockPanel.Dock="Right" Content="?" Style="{StaticResource RoundIcon}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show the guide for this part"/>
@@ -1817,7 +1826,7 @@ function Set-MigrateLayout {
         & $show $ui.PlanGrid ([bool]$state.Preflight)
         & $show $ui.PlanActions ([bool]$state.Preflight)
         # The coloured counts belong to a list: without one they would only take a line of height.
-        & $show $ui.SummaryChips ([bool]$state.Preflight)
+        & $show $ui.SummaryChips $hasPlan
         if ($hasPlan) { & $show $ui.NoPlanHint $false }
         if ($collapsed) { $ui.SetupSummaryText.Text = if ($offline) { $ui.WorkbookGrid.Tag } else { Get-SetupSummary } }
         $listMin = $(if ($hasPlan) { 150 } else { 0 })
@@ -1831,7 +1840,7 @@ function Set-MigrateLayout {
         $namesFixed = ($script:AppSettings.Layout -and $script:AppSettings.Layout.ContainsKey('NamesHeight'))
         $ui.IdentityListBox.Height = Get-NamesHeight
         $ui.MigrateGrid.UpdateLayout()
-        $fixed = [Math]::Max($ui.CheckBar.ActualHeight, 36) + 8 + [Math]::Max($ui.Step5Card.ActualHeight, $(if ($step5Folded) { 44 } else { 100 })) + 12 + $listMin
+        $fixed = [Math]::Max($ui.CheckBar.ActualHeight, 36) + 8 + [Math]::Max($ui.Step5Card.ActualHeight, $(if ($step5Folded) { 44 } else { 100 })) + 12 + $ui.Step5Sizer.Height + $listMin
         if ($state.Preflight) { $fixed += [Math]::Max($ui.PlanActions.ActualHeight, 40) + 8 }
         $room = $view - $fixed
         if ($collapsed) {
@@ -4484,6 +4493,7 @@ function Show-SummaryChips([object[]]$Chips) {
         $btn.Add_Click({
                 param($src, $e)
                 $want = [string]$src.Tag
+                if ($null -ne $ui.WorkbookGrid.ItemsSource) { $ui.WorkbookFilter.SelectedItem = $want; return }
                 foreach ($item in $ui.FilterBox.Items) { if ([string]$item.Content -eq $want) { $ui.FilterBox.SelectedItem = $item } }
             })
         [void]$ui.SummaryChips.Children.Add($btn)
