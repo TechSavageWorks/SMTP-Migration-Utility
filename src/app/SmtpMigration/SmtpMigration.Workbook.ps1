@@ -421,6 +421,9 @@ function Export-SmtpMigrationReviewWorkbook {
             if ($source -eq 'EXO' -and $r.SyncedFromAD -ne 'Yes') { $authority = 'EXO' }
             $key = "$authority|$email"
             if (-not $email) { $key = "$authority|$upn|$name" }
+            if ($inventory.ContainsKey($key) -and ($inventory[$key].Sources -split ', ') -contains $source) {
+                $key += '|' + $inventory.Count
+            }
             foreach ($address in (@($email, $upn) + @(([string]$r.Aliases) -split '; '))) {
                 if ($address) {
                     if (-not $owners.ContainsKey($address)) { $owners[$address] = @{} }
@@ -443,6 +446,7 @@ function Export-SmtpMigrationReviewWorkbook {
         if ($item.UPN -like "*@$old") { $upn = $item.UPN.Substring(0,$item.UPN.LastIndexOf('@')) + '@' + $new }
         if ($item.Type -eq 'Contact') { continue }
         $note = ''
+        if ($item.Email -and $owners[$item.Email].Count -gt 1) { $note = 'Multiple recipients share the current address. Verify ownership before selecting a change.' }
         foreach ($address in @($email,$upn)) {
             if ($address -and $owners.ContainsKey($address) -and @($owners[$address].Keys | Where-Object { $_ -ne $item.Key }).Count) {
                 $note = "Address already in use: $address"
@@ -460,5 +464,11 @@ function Export-SmtpMigrationReviewWorkbook {
     }
     $groupSheet = @{ Headings=@('Group Name','Group Type','Directory Source','Current Primary Email','Proposed Primary Email','Email Domain Update','Discovery Sources','Review Notes','Client Notes','Existing SMTP Aliases'); Rows=$groups.ToArray() }
     $headings = @('Display Name','Directory Source','Current Primary Email','Proposed Primary Email','Email Domain Update','Current UPN','Proposed UPN','UPN Update','Discovery Sources','Review Notes','Client Notes','Existing SMTP Aliases','Account Enabled','Object Type')
-    Write-MigXlsxFile -Path $Path -Title 'Domain Migration Review' -Meta "Review $old to $new. Enter Yes or No for each proposed change. Sources: $($sources -join ', ')." -Headings $headings -Rows $users.ToArray() -GroupSheet $groupSheet
+    $temporary = Join-Path ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))) ([guid]::NewGuid().ToString() + '.xlsx')
+    try {
+        Write-MigXlsxFile -Path $temporary -Title 'Domain Migration Review' -Meta "Review $old to $new. Enter Yes or No for each proposed change. Sources: $($sources -join ', ')." -Headings $headings -Rows $users.ToArray() -GroupSheet $groupSheet
+        if ([IO.File]::Exists($Path)) { [IO.File]::Replace($temporary,$Path,[System.Management.Automation.Language.NullString]::Value) }
+        else { [IO.File]::Move($temporary,$Path) }
+    }
+    finally { if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) } }
 }
