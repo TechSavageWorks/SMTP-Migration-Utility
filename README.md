@@ -61,49 +61,106 @@ For IT staff who need to change an organization's email domain without scripting
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td width="50%" align="center"><b>Connect: the domains, sign-in suffixes and mail domains it found</b><br><img src="docs/images/connect.png" alt="Connect page with the domains the app found"></td>
-    <td width="50%" align="center"><b>Migrate in dark mode: domains, accounts, OU and group</b><br><img src="docs/images/migrate-dark.png" alt="Migrate page in the dark theme"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>How to fix: why a row was skipped, with the steps</b><br><img src="docs/images/how-to-fix.png" alt="How to fix window for a skipped account"></td>
-    <td align="center"><b>Settings and app updates, light theme</b><br><img src="docs/images/settings-light.png" alt="Settings page with the App updates section"></td>
-  </tr>
-</table>
+Expand a screenshot to view it here without leaving the README.
+
+<details>
+<summary>Connect: the domains, sign-in suffixes and mail domains it found</summary>
+
+<img src="docs/images/connect.png" alt="Connect page with the domains the app found">
+
+</details>
+
+<details>
+<summary>Migrate in dark mode: domains, accounts, OU and group</summary>
+
+<img src="docs/images/migrate-dark.png" alt="Migrate page in the dark theme">
+
+</details>
+
+<details>
+<summary>How to fix: why a row was skipped, with the steps</summary>
+
+<img src="docs/images/how-to-fix.png" alt="How to fix window for a skipped account">
+
+</details>
+
+<details>
+<summary>Settings and app updates, light theme</summary>
+
+<img src="docs/images/settings-light.png" alt="Settings page with the App updates section">
+
+</details>
 
 <details>
 <summary><b>More screenshots</b></summary>
 
-**Steps 2 and 3 of the Migrate page before a check, at 1280 x 768**
+<details>
+<summary>Steps 2 and 3 of the Migrate page before a check, at 1280 x 768</summary>
 
-<img src="docs/images/migrate-settings.png" width="900" alt="Steps 2 and 3 of the Migrate page before a check, at 1280 x 768">
+<img src="docs/images/migrate-settings.png" alt="Steps 2 and 3 of the Migrate page before a check, at 1280 x 768">
 
-**Confirm changes: each account with its address now and after**
+</details>
 
-<img src="docs/images/confirm-changes.png" width="760" alt="Confirmation window listing each account with its address now and after">
+<details>
+<summary>Confirm changes: each account with its address now and after</summary>
 
-**Built-in guide (works offline)**
+<img src="docs/images/confirm-changes.png" alt="Confirmation window listing each account with its address now and after">
 
-<img src="docs/images/help-guide.png" width="900" alt="Built-in guide showing the Check step">
+</details>
 
-**The notice email people receive**
+<details>
+<summary>Built-in guide (works offline)</summary>
 
-<img src="docs/images/notice-email.png" width="600" alt="The notice email people receive: old address, new address, date and what it means">
+<img src="docs/images/help-guide.png" alt="Built-in guide showing the Check step">
+
+</details>
+
+<details>
+<summary>The notice email people receive</summary>
+
+<img src="docs/images/notice-email.png" alt="The notice email people receive: old address, new address, date and what it means">
+
+</details>
 
 **Batches, the report builder and the Microsoft 365 comparison**
 
-<img src="docs/images/batches.png" width="760" alt="Batches window listing batch files">
+<details>
+<summary>Batches window listing batch files</summary>
 
-<img src="docs/images/report-builder.png" width="760" alt="Report builder window choosing columns and a format">
+<img src="docs/images/batches.png" alt="Batches window listing batch files">
 
-<img src="docs/images/rows-window.png" width="760" alt="Microsoft 365 comparison window listing each account as a card with status filters">
+</details>
+
+<details>
+<summary>Report builder window choosing columns and a format</summary>
+
+<img src="docs/images/report-builder.png" alt="Report builder window choosing columns and a format">
+
+</details>
+
+<details>
+<summary>Microsoft 365 comparison window listing each account as a card with status filters</summary>
+
+<img src="docs/images/rows-window.png" alt="Microsoft 365 comparison window listing each account as a card with status filters">
+
+</details>
 
 **Notice on outgoing mail and sending notices**
 
-<img src="docs/images/outgoing-notice.png" width="760" alt="Notice on outgoing mail window with the choices and a preview of the notice">
+<details>
+<summary>Notice on outgoing mail window with the choices and a preview of the notice</summary>
 
-<img src="docs/images/send-both.png" width="600" alt="Send the announcement and the notices window in demo mode">
+<img src="docs/images/outgoing-notice.png" alt="Notice on outgoing mail window with the choices and a preview of the notice">
+
+</details>
+
+<details>
+<summary>Send the announcement and the notices window in demo mode</summary>
+
+<img src="docs/images/send-both.png" alt="Send the announcement and the notices window in demo mode">
+
+</details>
+
 </details>
 
 ## Download
