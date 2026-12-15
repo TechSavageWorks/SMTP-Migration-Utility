@@ -224,7 +224,7 @@ function Get-AppReleaseHighlights {
 # -----------------------------------------------------------------------------
 
 function Get-AppDefaultSettings {
-    return @{ AutoCheck = $true; Theme = 'System'; PostponedVersion = ''; LastCheckUtc = ''; LastSuccessUtc = ''; ETag = ''; CachedRelease = ''; BackoffUntilUtc = ''; Form = @{}; ConfirmStyle = 'Typed'; GuideSeen = ''; ReportOrganization = ''; NoticeContact = ''; NoticeLogo = ''; Window = @{}; Layout = @{}; RunDeleteConfirm = 'Always'; BannerColor = 'Green'; AddressChoices = ''; SettingsVersion = '2' }
+    return @{ AutoCheck = $true; Theme = 'System'; PostponedVersion = ''; LastCheckUtc = ''; LastSuccessUtc = ''; ETag = ''; CachedRelease = ''; BackoffUntilUtc = ''; Form = @{}; ConfirmStyle = 'Typed'; GuideSeen = ''; ReportOrganization = ''; NoticeContact = ''; NoticeLogo = ''; Window = @{}; Layout = @{}; RunDeleteConfirm = 'Always'; BannerColor = 'Green'; AddressChoices = ''; GcdsConfigPath = ''; SettingsVersion = '2' }
 }
 
 function Get-AppSettings {

@@ -4,6 +4,8 @@ Current state for whoever continues this app. Read [AGENTS.md](AGENTS.md) first.
 
 ## Current version
 
+- **1.5.0** adds Google Workspace through GCDS: accounts with the address in `mail` only, a read-only GCDS configuration check, and the Microsoft 365-only parts hidden in that mode. The built-in self-test (24 checks, two of them new for Google) passed on PowerShell 7.4 on Linux; Pester and the window test run in CI.
+
 - **1.4.5** adds color-coded workbook rows and filter counts and gives the Step 5 resize handle its own row. Verified the four decision brushes, count filtering and horizontal scrolling in the Windows interface at 1280 x 768 with both themes and Step 5 expanded and collapsed.
 
 - **1.4.2** streamlines packaged startup and adds a review wizard shortcut on Connect. The optimized control lookup produced the same names for all 213 controls in the revised window.

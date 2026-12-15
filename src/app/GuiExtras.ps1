@@ -3647,3 +3647,129 @@ function Initialize-GuiExtras {
     $ui.ConfirmTypedRadio.Add_Click($pickStyle)
 }
 
+
+# -----------------------------------------------------------------------------
+# Google Workspace (GCDS) check, 1.5.0. Reads a GCDS configuration file; changes nothing.
+# -----------------------------------------------------------------------------
+
+$script:GcdsLastCheck = $null
+
+# Shown in demo mode when no file is chosen: a configuration with no unique identifier, to
+# show what a warning looks like. Example names only.
+$script:GcdsDemoXml = '<config><plugin class="com.google.usersyncapp.plugin.ldap.LDAPPlugin"><config><emailAttrName>mail</emailAttrName><aliasEmailAttrNames>proxyAddresses</aliasEmailAttrNames></config></plugin><plugin class="com.google.usersyncapp.plugin.google.GooglePlugin"><config><domain>example.com</domain></config></plugin></config>'
+
+function Invoke-GcdsCheck {
+    # Reads the file (or the demo sample) and keeps the findings for the check and the apply.
+    param([string]$Path, [string]$NewDomain)
+    $config = $null
+    $source = ''
+    if ($Path) { $config = Read-SmtpMigrationGcdsConfig -Path $Path; $source = $Path }
+    elseif ($state.Demo) { $config = Read-SmtpMigrationGcdsConfig -Xml $script:GcdsDemoXml; $source = 'Demo: a sample GCDS configuration' }
+    $findings = @(Get-SmtpMigrationGcdsFindings -Config $config -NewDomain $NewDomain)
+    if ($null -ne $config) { $script:GcdsLastCheck = @{ Config = $config; Findings = $findings; Source = $source } }
+    foreach ($f in $findings) { if ($f.Level -eq 'Warning') { Write-Log "GCDS check: $($f.Title)." } }
+    return @{ Config = $config; Findings = $findings; Source = $source }
+}
+
+function Set-GcdsFindingsView {
+    # Draws the findings as cards: a coloured mark, a heading and plain words.
+    param($Panel, [object[]]$Findings, [string]$Source)
+    $Panel.Children.Clear()
+    if ($Source) { [void]$Panel.Children.Add((New-GuiText -Value "Checked: $Source" -Brush 'B.Muted' -Space '0,0,0,8')) }
+    foreach ($f in @($Findings)) {
+        $c = New-GuiCard
+        $c.Card.Margin = '0,0,0,8'
+        $row = New-Object System.Windows.Controls.DockPanel
+        $dot = New-Object System.Windows.Shapes.Ellipse
+        $dot.Width = 10; $dot.Height = 10; $dot.Margin = '0,5,10,0'; $dot.VerticalAlignment = 'Top'
+        $dot.Fill = Get-Brush $(switch ([string]$f.Level) { 'Ok' { 'B.Green' } 'Warning' { 'B.Amber' } default { 'B.Accent' } })
+        [System.Windows.Controls.DockPanel]::SetDock($dot, 'Left')
+        [void]$row.Children.Add($dot)
+        $words = New-Object System.Windows.Controls.StackPanel
+        $label = $(switch ([string]$f.Level) { 'Ok' { 'Looks right' } 'Warning' { 'Look at this' } default { 'Good to know' } })
+        [void]$words.Children.Add((New-GuiText -Value ([string]$f.Title) -Weight 'SemiBold' -Space '0,0,0,2'))
+        [void]$words.Children.Add((New-GuiText -Value ([string]$f.Text) -Brush 'B.Muted'))
+        $words.ToolTip = $label
+        [void]$row.Children.Add($words)
+        [void]$c.Panel.Children.Add($row)
+        [void]$Panel.Children.Add($c.Card)
+    }
+}
+
+function Show-GcdsCheck {
+    # Choose the GCDS configuration file and see whether an address change will work with it.
+    # Read-only: the file is read in place and nothing from it is kept but the findings.
+    # -NoShow returns the window without opening it (window test).
+    param([switch]$NoShow)
+    $newDomain = ''
+    try { $newDomain = ConvertTo-SmtpMigrationDomain $ui.NewDomainBox.Text } catch { }
+    $d = New-DialogWindow -Title 'Check GCDS setup' -Width 780 -Height 720
+    $d.ResizeMode = 'CanResizeWithGrip'
+    $top = New-DialogHeading -Title 'Check the GCDS setup' -Intro 'Google Cloud Directory Sync carries the change from Active Directory to Google. This reads its configuration file and checks the settings an address change depends on. Nothing is changed, and nothing from the file is kept.'
+
+    $scroll = New-Object System.Windows.Controls.ScrollViewer
+    $scroll.VerticalScrollBarVisibility = 'Auto'; $scroll.HorizontalScrollBarVisibility = 'Disabled'
+    $root = New-Object System.Windows.Controls.StackPanel
+    $scroll.Content = $root
+
+    $fileCard = New-GuiCard
+    $fileCard.Card.Margin = '0,0,0,10'
+    [void]$fileCard.Panel.Children.Add((New-GuiText -Value 'GCDS configuration file' -Weight 'SemiBold' -Space '0,0,0,6'))
+    $pathRow = New-Object System.Windows.Controls.DockPanel
+    $browse = New-DialogButton 'Browse...'
+    $check = New-DialogButton 'Check' -Primary
+    [System.Windows.Controls.DockPanel]::SetDock($check, 'Right')
+    [System.Windows.Controls.DockPanel]::SetDock($browse, 'Right')
+    [void]$pathRow.Children.Add($check)
+    [void]$pathRow.Children.Add($browse)
+    $pathBox = New-Object System.Windows.Controls.TextBox
+    $pathBox.Text = [string]$script:AppSettings.GcdsConfigPath
+    $pathBox.ToolTip = 'The .xml file that Configuration Manager saves (File > Save). It is usually on the server that runs GCDS.'
+    [void]$pathRow.Children.Add($pathBox)
+    [void]$fileCard.Panel.Children.Add($pathRow)
+    $hint = New-GuiText -Value 'The file holds the sign-in details GCDS uses, encrypted. The app only reads the user settings from it, on this computer.' -Brush 'B.Muted' -Space '0,8,0,0'
+    [void]$fileCard.Panel.Children.Add($hint)
+    [void]$root.Children.Add($fileCard.Card)
+
+    $results = New-Object System.Windows.Controls.StackPanel
+    [void]$root.Children.Add($results)
+
+    $close = New-DialogButton 'Close'
+    $count = New-GuiText -Value '' -Weight 'SemiBold'
+
+    $d.Tag = @{ Path = $pathBox; Results = $results; Count = $count; NewDomain = $newDomain; Dialog = $d }
+    foreach ($b in @($browse, $check, $pathBox)) { $b.Tag = $d.Tag }
+    $run = {
+        param($view)
+        try {
+            $p = ([string]$view.Path.Text).Trim().Trim('"')
+            $r = Invoke-GcdsCheck -Path $p -NewDomain $view.NewDomain
+            if ($p -and [string]$script:AppSettings.GcdsConfigPath -ne $p) {
+                $script:AppSettings.GcdsConfigPath = $p
+                if (-not $SmokeTest) { Save-AppSettings -DataRoot $DataRoot -Settings $script:AppSettings }
+            }
+            Set-GcdsFindingsView -Panel $view.Results -Findings $r.Findings -Source $r.Source
+            $warn = @($r.Findings | Where-Object { $_.Level -eq 'Warning' }).Count
+            $view.Count.Text = $(if ($warn) { "$warn to look at" } else { 'Nothing to fix' })
+            Update-GcdsStatus
+        }
+        catch {
+            $view.Results.Children.Clear()
+            [void]$view.Results.Children.Add((New-GuiText -Value "Could not read the file: $($_.Exception.Message)" -Brush 'B.Red'))
+            $view.Count.Text = ''
+        }
+    }
+    $d.Tag.Run = $run
+    $check.Add_Click({ param($src, $e) & $src.Tag.Run $src.Tag })
+    $browse.Add_Click({
+            param($src, $e)
+            $file = Select-File -Filter 'GCDS configuration (*.xml)|*.xml|All files (*.*)|*.*' -Title 'Choose the GCDS configuration file' -Current ([string]$src.Tag.Path.Text)
+            if ($file) { $src.Tag.Path.Text = $file; & $src.Tag.Run $src.Tag }
+        })
+    $close.Add_Click({ $d.Close() })
+
+    & $run $d.Tag
+    Set-DialogFrame -Dialog $d -Top $top -Body $scroll -Footer $close -FooterLeft $count
+    if ($NoShow) { return $d }
+    [void]$d.ShowDialog()
+}
