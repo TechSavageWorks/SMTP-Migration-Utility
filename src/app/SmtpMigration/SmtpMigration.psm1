@@ -254,6 +254,7 @@ function Get-MigProposedUpn {
 . (Join-Path $PSScriptRoot 'SmtpMigration.Banner.ps1')
 . (Join-Path $PSScriptRoot 'SmtpMigration.Workbook.ps1')
 . (Join-Path $PSScriptRoot 'SmtpMigration.Export.ps1')
+. (Join-Path $PSScriptRoot 'SmtpMigration.Google.ps1')
 
 # =============================================================================
 # Input
@@ -479,6 +480,7 @@ function New-MigPlanItem {
         TargetDomain         = ''
         ObjectGUID           = ''
         DistinguishedName    = ''
+        PrimarySource        = ''
     }
     foreach ($key in $Values.Keys) { $o[$key] = $Values[$key] }
     return [pscustomobject]$o
@@ -515,6 +517,17 @@ function Get-MigConflicts {
             }
         }
     }
+}
+
+function Get-MigMailOnlyPrimary {
+    # Google Workspace through GCDS: a domain that never had Exchange keeps each address in
+    # mail only. Returns the address in mail when proxyAddresses has no SMTP: primary at all
+    # and mail holds one valid address, otherwise ''.
+    param([AllowEmptyCollection()][string[]]$Proxies, [AllowEmptyString()][AllowNull()][string]$Mail)
+    if (@(Get-MigPrimarySmtp -ProxyAddresses $Proxies).Count -gt 0) { return '' }
+    $m = ([string]$Mail).Trim()
+    if (-not $m -or $m -match '\s' -or $m.Contains(':') -or $null -eq (Split-MigAddress -Address $m)) { return '' }
+    return $m
 }
 
 function Get-MigRoutingAlias {
@@ -602,6 +615,11 @@ function Invoke-SmtpMigrationPreflight {
                              (targetAddress = SMTP:alias@<-RoutingDomain>, and the routing address is added)
         ClearTargetAddress - AD hybrid repair: remove a *.onmicrosoft.com targetAddress from accounts that
                              still have an on-premises mailbox, so their mail is delivered on-premises again
+    .PARAMETER MailService
+        Microsoft (default): Exchange or Microsoft 365.
+        Google: Google Workspace fed by Google Cloud Directory Sync. Active Directory only;
+        an account whose proxyAddresses has no primary is read from mail, and the change
+        writes mail plus proxyAddresses (new primary, old address kept as an alias).
     .PARAMETER NewLocalPart
         Current (default): the new address keeps the part before @ (jane.doe@old -> jane.doe@new).
         Username: the new address uses the logon name (AD sAMAccountName, Exchange Online alias).
@@ -620,9 +638,13 @@ function Invoke-SmtpMigrationPreflight {
         [string]$UpnLookupSuffix,
         [string]$RoutingDomain,
         [ValidateSet('Current', 'Username')][string]$NewLocalPart = 'Current',
+        [ValidateSet('Microsoft', 'Google')][string]$MailService = 'Microsoft',
         [scriptblock]$OnProgress
     )
 
+    $google = $MailService -eq 'Google'
+    if ($google -and $Directory -ne 'AD') { throw 'Google Workspace (GCDS) changes are made in Active Directory only. GCDS then carries them to Google.' }
+    if ($google -and @('RoutingAddress', 'TargetAddress', 'ClearTargetAddress') -contains $Change) { throw 'Hybrid mail routing is for Exchange and Microsoft 365 only. It does not apply to Google Workspace.' }
     Assert-MigConnected -Directory $Directory
     if ($UpnLookupSuffix) { $UpnLookupSuffix = ConvertTo-SmtpMigrationDomain -Domain $UpnLookupSuffix }
 
@@ -810,6 +832,16 @@ function Invoke-SmtpMigrationPreflight {
             }
 
             $primaries = @(Get-MigPrimarySmtp -ProxyAddresses $proxies)
+            # Google Workspace (GCDS): an account that never had Exchange has its address in mail only.
+            $fromMail = ''
+            if ($google -and $primaries.Count -eq 0) {
+                $fromMail = Get-MigMailOnlyPrimary -Proxies $proxies -Mail (Get-MigString $obj 'mail')
+                if (-not $fromMail) {
+                    & $skip 'This account has no email address: mail is empty or not one valid address, and proxyAddresses has no primary (uppercase SMTP:) address.'
+                    continue
+                }
+                $primaries = @("SMTP:$fromMail")
+            }
             if ($primaries.Count -ne 1) {
                 & $skip "Expected exactly one primary (uppercase SMTP:) address but found $($primaries.Count)."
                 continue
@@ -878,6 +910,7 @@ function Invoke-SmtpMigrationPreflight {
             $aliases = @($newAddresses | Where-Object { $_ -ine $newPrimary }) -join '; '
 
             $proposal = @{ CurrentPrimarySMTP = $currentPrimary; ProposedPrimarySMTP = $newPrimary; ProposedMail = $newPrimary; NewAliases = $aliases; TargetDomain = $targetDomain }
+            if ($fromMail) { $proposal['PrimarySource'] = 'mail' }
 
             $conflicts = @(Get-MigConflicts -Addresses $newAddresses -ExcludeObjectGUID $guid -Directory $Directory)
             if ($conflicts.Count -gt 0) {
@@ -925,6 +958,15 @@ function Invoke-SmtpMigrationPreflight {
                 $values['Reason'] = 'Note: an Exchange email address policy applies to this account. If an on-premises Exchange server still applies policies, update the policy to the new domain (or untick "Automatically update email addresses") or it may switch the address back.'
             }
             if ($rowKeepsUpn) { $values['Reason'] = ('Note: the sign-in name is kept (UpdateUpn = No in the list). ' + [string]$values['Reason']).Trim() }
+            if ($fromMail) {
+                $values['Reason'] = ("Note: no Exchange addresses, so the address was read from mail. proxyAddresses gets the new address as the primary and $currentPrimary as an alias, for GCDS. " + [string]$values['Reason']).Trim()
+            }
+            elseif ($google) {
+                $mailNow = (Get-MigString $obj 'mail').Trim()
+                if ($mailNow -and $mailNow -ine $currentPrimary) {
+                    $values['Reason'] = ("Note: mail is '$mailNow', not the primary address in proxyAddresses. GCDS reads mail, so Google has $mailNow today; after the change both are $newPrimary. " + [string]$values['Reason']).Trim()
+                }
+            }
             if ($mapped -and (Get-MigString $row 'AddressChosenInApp') -eq 'Yes') {
                 $chosen = "Note: $newPrimary was chosen in How to fix."
                 if ($leftOff.Count) { $chosen += " Not added because something else has it: $($leftOff -join ', ')." }
@@ -947,6 +989,7 @@ function Invoke-SmtpMigrationPreflight {
             UpnMode    = $UpnMode
             RoutingDomain = $RoutingDomain
             NewLocalPart  = $NewLocalPart
+            MailService   = $MailService
             Server     = Get-MigDirectoryServer -Directory $Directory
             Mode       = Get-MigDirectoryMode -Directory $Directory
             CreatedUtc = (Get-Date).ToUniversalTime().ToString('o')
@@ -1188,6 +1231,16 @@ function Invoke-SmtpMigrationApply {
 
             $proxies = @(Get-MigProxyList -AdObject $obj)
             $primaries = @(Get-MigPrimarySmtp -ProxyAddresses $proxies)
+            $fromMail = (Get-MigString $item 'PrimarySource') -eq 'mail'
+            if ($fromMail) {
+                # Google Workspace (GCDS): the address was read from mail. It must still be there,
+                # and proxyAddresses must still have no primary.
+                $liveMail = Get-MigString $obj 'mail'
+                if ($primaries.Count -ne 0 -or $liveMail -ine $item.CurrentPrimarySMTP) {
+                    throw "The object changed after preflight. mail is now '$liveMail' and proxyAddresses has $($primaries.Count) primary address(es); expected mail '$($item.CurrentPrimarySMTP)' and none. Nothing was written."
+                }
+                $primaries = @("SMTP:$liveMail")
+            }
             $livePrimary = $(if ($primaries.Count -eq 1) { $primaries[0].Substring(5) } else { '' })
 
             if ($primaries.Count -ne 1 -or $livePrimary -ine $item.CurrentPrimarySMTP) {
@@ -1236,6 +1289,9 @@ function Invoke-SmtpMigrationApply {
             }
             if ((Get-MigString $verify 'mail') -ine $item.ProposedPrimarySMTP) {
                 throw "Verification failed: mail is '$(Get-MigString $verify 'mail')' instead of '$($item.ProposedPrimarySMTP)'."
+            }
+            if ($fromMail -and -not ($verifyProxies -icontains "smtp:$($item.CurrentPrimarySMTP)")) {
+                throw "Verification failed: the old address '$($item.CurrentPrimarySMTP)' was not kept as an alias in proxyAddresses."
             }
             foreach ($old in $oldAddressesBefore) {
                 if (-not ($verifyProxies -icontains "smtp:$old")) {
@@ -2396,6 +2452,7 @@ Export-ModuleMember -Function @(
     'Select-SmtpMigrationReportRows',
     'Export-SmtpMigrationCustomReport', 'Get-SmtpMigrationReportColumnLabel', 'Get-SmtpMigrationBannerHtml', 'Get-SmtpMigrationBannerColors', 'Get-SmtpMigrationBannerPalette', 'Get-SmtpMigrationBannerSettings', 'Get-SmtpMigrationBannerRule', 'Set-SmtpMigrationBannerRule', 'Remove-SmtpMigrationBannerRule', 'Get-SmtpMigrationBannerBackups', 'Restore-SmtpMigrationBannerRule',
     'Find-SmtpMigrationSyncServer',
+    'Read-SmtpMigrationGcdsConfig', 'Get-SmtpMigrationGcdsFindings', 'Get-MigMailOnlyPrimary',
     'Get-MigSyncServerFromDescription',
     # Pure helpers exported for testing and scripting
     'New-MigProxyAddressSet',

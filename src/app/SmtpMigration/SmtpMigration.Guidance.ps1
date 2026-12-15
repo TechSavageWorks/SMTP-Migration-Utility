@@ -47,7 +47,19 @@ $script:MigGuidance = @(
         Steps = @(
             'Open the account in Active Directory Users and Computers (View > Advanced Features), Attribute Editor tab, proxyAddresses. In Exchange Online, open the mailbox, Email addresses.',
             'Make exactly one entry start with uppercase "SMTP:". Change the others to lowercase "smtp:". If there are none, add "SMTP:" followed by the current address.',
+            'If your mail is in Google Workspace (synced by GCDS) and this domain never had Exchange, choose Google Workspace on the Connect page instead: the address is then read from mail.',
             'Run the check again.'
+        )
+        Action = ''
+    },
+    @{
+        Key = 'NoAddress'; Pattern = '^This account has no email address'
+        Title = 'The account has no email address'
+        Meaning = 'For Google Workspace the address is read from mail, or from the uppercase "SMTP:" entry in proxyAddresses. This account has neither, so there is nothing to move.'
+        Checked = 'The mail and proxyAddresses attributes of the account.'
+        Steps = @(
+            'If the person has no Google mailbox, no action is needed. Leave the account out of the list.',
+            'If they do, put their current address in mail (Active Directory Users and Computers, General tab, E-mail), run GCDS so Google still matches, then run the check again.'
         )
         Action = ''
     },

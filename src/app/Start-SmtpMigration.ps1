@@ -58,6 +58,10 @@
     wrong *.onmicrosoft.com targetAddress from accounts that still have an on-premises mailbox).
 .PARAMETER RoutingDomain
     The tenant routing domain, for example contoso.mail.onmicrosoft.com.
+.PARAMETER MailService
+    Microsoft (default) for Exchange or Microsoft 365. Google for Google Workspace fed by
+    Google Cloud Directory Sync: Active Directory only, and an account that never had Exchange
+    is read from mail. Run GCDS (Simulate first) after the change.
 .PARAMETER NewLocalPart
     Current (default; keep the part before @) or Username (use the logon name, e.g. jsmith@new).
 .PARAMETER Report
@@ -114,6 +118,7 @@ param(
     [ValidateSet('Smtp', 'UpnOnly', 'RoutingAddress', 'TargetAddress', 'ClearTargetAddress')][string]$Change = 'Smtp',
     [string]$RoutingDomain,
     [ValidateSet('Current', 'Username')][string]$NewLocalPart = 'Current',
+    [ValidateSet('Microsoft', 'Google')][string]$MailService = 'Microsoft',
     [ValidateSet('AdMailAccounts', 'AdGroupMembers', 'NameLookup', 'Mailboxes', 'Groups', 'Delegations', 'Environment', 'SyncStatus', 'MailboxMoves')][string]$Report,
     [ValidateSet('EXO', 'OnPrem')][string]$ReportSource = 'EXO',
     [string]$ExchangeServer,
@@ -231,7 +236,7 @@ if ($Report -and -not $adReport -and $ReportSource -eq 'EXO') { $ConnectExchange
 try {
     $connection = $null
     if ($DemoMode) {
-        $connection = Connect-SmtpMigrationDemo
+        $connection = Connect-SmtpMigrationDemo -Google:($MailService -eq 'Google')
         Write-Host 'DEMO MODE: using a built-in sample directory. Active Directory is not touched.' -ForegroundColor Yellow
     }
     elseif ($needAd) {
@@ -410,6 +415,7 @@ if ($routingChange) { Write-Host " Routing domain:   $RoutingDomain" -Foreground
 else {
     Write-Host " Old domain:       $OldDomain" -ForegroundColor Yellow
     Write-Host " New domain:       $NewDomain" -ForegroundColor Yellow
+    if ($MailService -eq 'Google') { Write-Host ' Mail service:     Google Workspace (GCDS carries the change to Google)' -ForegroundColor Yellow }
     Write-Host " New address uses: $(if ($NewLocalPart -eq 'Username') { 'the logon name' } else { 'the current name before @' })" -ForegroundColor Yellow
     Write-Host " Will update UPNs: $(if ($UpdateUpn) { "Yes ($UpnMode)" } else { 'No' })" -ForegroundColor Yellow
 }
@@ -432,7 +438,7 @@ try {
     # -------------------------------------------------------------------------
 
     try {
-        $preflight = Invoke-SmtpMigrationPreflight -Directory $Directory -Change $Change -Targets $targets -OldDomain $OldDomain -NewDomain $NewDomain -UpdateUpn:$UpdateUpn -UpnMode $UpnMode -UpnLookupSuffix $UpnLookupSuffix -RoutingDomain $RoutingDomain -NewLocalPart $NewLocalPart -OnProgress $progress
+        $preflight = Invoke-SmtpMigrationPreflight -Directory $Directory -Change $Change -Targets $targets -OldDomain $OldDomain -NewDomain $NewDomain -UpdateUpn:$UpdateUpn -UpnMode $UpnMode -UpnLookupSuffix $UpnLookupSuffix -RoutingDomain $RoutingDomain -NewLocalPart $NewLocalPart -MailService $MailService -OnProgress $progress
         if ($First -gt 0) { [void](Limit-SmtpMigrationPlan -Preflight $preflight -First $First) }
     }
     catch {

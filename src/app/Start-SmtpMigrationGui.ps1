@@ -828,6 +828,19 @@ catch { }
               <TextBlock Text="Connect" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14" Text="Connect the directories you want to review. You can open a completed client workbook without connecting."/>
+            <Border x:Name="MailServiceCard" Style="{StaticResource Card}">
+              <StackPanel>
+                <DockPanel>
+                  <Button x:Name="HelpTipGoogle" Tag="google" DockPanel.Dock="Right" Content="?" Style="{StaticResource RoundIcon}" Margin="8,0,0,0" VerticalAlignment="Top" ToolTip="Show the guide for Google Workspace (GCDS)"/>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="Where is your mail?"/>
+                </DockPanel>
+                <WrapPanel>
+                  <RadioButton GroupName="MailService" x:Name="MailMicrosoftRadio" Style="{StaticResource Segment}" Content="Microsoft 365 or Exchange" IsChecked="True" Margin="0,0,6,4" ToolTip="Exchange on-premises, hybrid or Microsoft 365. Every part of the app is available."/>
+                  <RadioButton GroupName="MailService" x:Name="MailGoogleRadio" Style="{StaticResource Segment}" Content="Google Workspace (synced by GCDS)" Margin="0,0,6,4" ToolTip="Google Workspace filled from Active Directory by Google Cloud Directory Sync. The app changes Active Directory; GCDS carries the change to Google."/>
+                </WrapPanel>
+                <TextBlock x:Name="MailServiceHint" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,6,0,0" Text="Changes are made in Active Directory and Exchange Online, then reach Microsoft 365 with the next Entra Connect sync."/>
+              </StackPanel>
+            </Border>
             <Grid x:Name="ConnectGrid">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -851,7 +864,18 @@ catch { }
                 </StackPanel>
               </Border>
               <Border Grid.Column="1" Width="12" x:Name="ConnectGap"/>
-              <Border x:Name="CloudCard" Style="{StaticResource Card}" Grid.Column="2" Grid.Row="0">
+              <Grid x:Name="ServiceCardHost" Grid.Column="2" Grid.Row="0">
+              <Border x:Name="GoogleCard" Style="{StaticResource Card}" Visibility="Collapsed">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="Google Workspace (GCDS)"/>
+                  <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Nothing connects to Google. The app changes mail and proxyAddresses in Active Directory, keeps the old address as an alias, and GCDS renames each Google account at its next sync."/>
+                  <WrapPanel Margin="0,8,0,0">
+                    <Button x:Name="GcdsCheckButton" Content="Check GCDS setup..." Style="{StaticResource Primary}" ToolTip="Reads your GCDS configuration file and checks the settings an address change depends on. Read-only."/>
+                  </WrapPanel>
+                  <TextBlock x:Name="GcdsStatus" Text="GCDS settings not checked yet." Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                </StackPanel>
+              </Border>
+              <Border x:Name="CloudCard" Style="{StaticResource Card}">
                 <StackPanel>
                   <TextBlock Style="{StaticResource CardTitle}" Text="Exchange Online (optional)"/>
                   <WrapPanel>
@@ -876,6 +900,7 @@ catch { }
                   <TextBlock x:Name="CloudStatus" Text="Not connected (optional)." Style="{StaticResource Hint}" Margin="0,8,0,0"/>
                 </StackPanel>
               </Border>
+              </Grid>
             </Grid>
             <Border Style="{StaticResource Card}">
               <StackPanel>
@@ -1221,7 +1246,7 @@ catch { }
                   <Button x:Name="OutlookDraftsButton" Content="Create Outlook drafts..." Style="{StaticResource MenuItem}" IsEnabled="False" ToolTip="Puts each person's filled-in notice in the Drafts folder of Outlook on this computer, so you can review and send them. Nothing is sent by the app."/>
                   <Button x:Name="SendNoticesButton" Content="Send the notices..." Style="{StaticResource MenuItem}" IsEnabled="False" ToolTip="Nothing has to be saved first. Sign in to Microsoft 365 and send each person their notice from the app, with a test message first, a typed confirmation and a send log. Best for hundreds or thousands of people."/>
                   <Button x:Name="OpenNoticeButton" Content="Open the saved notice" Style="{StaticResource MenuItem}" IsEnabled="False" ToolTip="Open the saved, filled-in notices in their default app"/>
-                  <TextBlock Style="{StaticResource MenuHead}" Text="For everyone"/>
+                  <TextBlock x:Name="NotifyEveryoneHead" Style="{StaticResource MenuHead}" Text="For everyone"/>
                   <Button x:Name="AnnounceButton" Content="Announcement..." Style="{StaticResource MenuItem}"  ToolTip="One general message for anyone or everyone: the addresses are changing, when, and what to expect. Choose who gets it, then save it as Outlook drafts or send it through Microsoft 365"/>
                   <Button x:Name="BannerButton" Content="Notice on outgoing mail..." Style="{StaticResource MenuItem}"  ToolTip="Exchange Online adds a short notice to mail your people send to outside recipients, saying the address is new. One mail flow rule, with a backup, a confirmation and an undo"/>
                 </StackPanel>
@@ -1259,7 +1284,11 @@ catch { }
                 <TextBlock x:Name="ApplyHint" Style="{StaticResource Hint}" Text="Run the check first."/>
               </DockPanel>
               <WrapPanel x:Name="Step5Extra">
-                <StackPanel Style="{StaticResource Field}">
+                <StackPanel x:Name="GcdsNextPanel" Orientation="Horizontal" Visibility="Collapsed" Margin="0,4,12,4">
+                  <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560" Margin="0,0,12,0" Text="Next: in GCDS Configuration Manager run Simulate sync, check it lists these accounts as updates (not new users and deletions), then sync."/>
+                  <Button x:Name="GcdsCheckButton2" Content="Check GCDS setup..." ToolTip="Reads your GCDS configuration file and checks the settings an address change depends on. Read-only."/>
+                </StackPanel>
+                <StackPanel x:Name="SyncServerField" Style="{StaticResource Field}">
                   <TextBlock Style="{StaticResource Label}" Text="Entra Connect sync server"/>
                   <TextBox x:Name="SyncServerBox" MinWidth="200" ToolTip="The server running Microsoft Entra Connect (Azure AD Connect). Leave blank if it is this computer."/>
                   <Button x:Name="DetectSyncButton" Content="Detect" Margin="6,0,0,0" ToolTip="Looks for your Entra Connect server (from the sync account in Active Directory, or the sync service on this computer) and fills it in. Read-only."/>
@@ -1596,7 +1625,8 @@ $script:RememberedFields = @('ServerBox', 'CloudAdminBox', 'OldDomainBox', 'NewD
 # Everything else on the Connect and Migrate pages that is kept between runs and updates:
 # the typed names, the small number boxes, the choices (radio buttons and tick boxes) and the lists.
 $script:RememberedText = @($script:RememberedFields) + @('IdentityListBox', 'BatchSizeBox', 'FirstNBox')
-$script:RememberedChecks = @('TargetAdRadio', 'TargetCloudRadio', 'ChangeSmtpRadio', 'ChangeUpnRadio', 'ChangeRoutingRadio', 'UseCsvRadio', 'UseListRadio', 'UpdateUpnBox')
+# The mail service comes last: restoring Google Workspace then turns off what does not apply to it.
+$script:RememberedChecks = @('TargetAdRadio', 'TargetCloudRadio', 'ChangeSmtpRadio', 'ChangeUpnRadio', 'ChangeRoutingRadio', 'UseCsvRadio', 'UseListRadio', 'UpdateUpnBox', 'MailMicrosoftRadio', 'MailGoogleRadio')
 $script:RememberedPicks = @('CloudEnvBox', 'NewLocalPartBox', 'UpnModeBox', 'RoutingActionBox')
 $script:FormSaved = ''
 
@@ -1677,7 +1707,7 @@ function Set-ResponsiveLayout {
     $content = $w - $(if ($narrow) { 40 } else { $side + 60 })
 
     # Two cards side by side when there is room, otherwise one above the other.
-    foreach ($pair in @(@('AdCard', 'CloudCard', 'ConnectGap', 760), @('Step2Card', 'Step3Card', 'StepsGap', 900))) {
+    foreach ($pair in @(@('AdCard', 'ServiceCardHost', 'ConnectGap', 760), @('Step2Card', 'Step3Card', 'StepsGap', 900))) {
         $a = $ui[$pair[0]]; $b = $ui[$pair[1]]; $gap = $ui[$pair[2]]
         $side = $content -ge $pair[3]
         if ($side) {
@@ -4161,6 +4191,51 @@ function Invoke-SmokeAndScreenshots {
         foreach ($w in $fixShows) { try { $w.Close() } catch { } }
         $script:AppSettings.AddressChoices = $wasChoices
     }
+    # Google Workspace through GCDS (1.5.0): the Microsoft 365 parts hide, an account with its
+    # address in mail only is checked, the GCDS window reads a file, and Microsoft 365 comes back.
+    try {
+        $ui.Tabs.SelectedIndex = 0
+        $ui.MailGoogleRadio.IsChecked = $true
+        Update-Ui
+        $msParts = @('CloudCard', 'TargetCloudRadio', 'ChangeRoutingRadio', 'SyncServerField', 'SyncButton', 'ReconcileButton', 'SendNoticesButton', 'AnnounceButton', 'BannerButton')
+        $notHidden = @($msParts | Where-Object { [string]$ui[$_].Visibility -ne 'Collapsed' })
+        $googleShown = ([string]$ui.GoogleCard.Visibility -eq 'Visible' -and [string]$ui.GcdsNextPanel.Visibility -eq 'Visible' -and $ui.IdentityListBox.Text -match 'gwhite')
+        if ($ScreenshotDir) { Save-WindowImage (Join-Path $ScreenshotDir 'connect-google.png') }
+        Start-PlanCheck
+        $gw = @($state.Preflight.Plan | Where-Object { $_.InputIdentifier -eq 'gwhite' })[0]
+        $na = @($state.Preflight.Plan | Where-Object { $_.InputIdentifier -eq 'noaddr' })[0]
+        $planOk = ($null -ne $gw -and [string]$gw.Status -eq 'READY' -and [string]$gw.PrimarySource -eq 'mail' -and [string]$state.Preflight.Settings.MailService -eq 'Google' -and
+            $null -ne $na -and (Get-SmtpMigrationFixGuidance -Row $na).Key -eq 'NoAddress' -and @($state.SignInWarnings | Where-Object { $_.Key -eq 'NoConfig' }).Count -eq 1)
+        $gcdsXml = Join-Path ([IO.Path]::GetTempPath()) ("smoke-gcds-{0}.xml" -f [Guid]::NewGuid().ToString('N'))
+        [IO.File]::WriteAllText($gcdsXml, '<config><plugin class="com.google.usersyncapp.plugin.ldap.LDAPPlugin"><config><emailAttrName>mail</emailAttrName><aliasEmailAttrNames>proxyAddresses</aliasEmailAttrNames><uniqueIdAttrName>objectGUID</uniqueIdAttrName></config></plugin><plugin class="com.google.usersyncapp.plugin.google.GooglePlugin"><config><domain>example.com</domain></config></plugin></config>')
+        $gcdsWindow = Show-GcdsCheck -NoShow
+        $demoWarn = [string]$gcdsWindow.Tag.Count.Text
+        $gcdsWindow.Tag.Path.Text = $gcdsXml
+        & $gcdsWindow.Tag.Run $gcdsWindow.Tag
+        $readOk = ($null -ne $script:GcdsLastCheck -and [string]$script:GcdsLastCheck.Config.UniqueIdAttribute -eq 'objectGUID' -and [string]$gcdsWindow.Tag.Count.Text -eq 'Nothing to fix' -and
+            $gcdsWindow.Tag.Results.Children.Count -ge 5 -and @(Get-GcdsApplyWarnings -NewDomain 'new.example.gov').Count -eq 0 -and $ui.GcdsStatus.Text -like '*look right*')
+        $gcdsBare = @(Get-LinkStyleButtons $gcdsWindow.Content)
+        $gcdsFramed = (($gcdsWindow.Content -is [System.Windows.Controls.DockPanel]) -and ([string]$gcdsWindow.Content.Children[0].Name -eq 'DialogFooter'))
+        if ($ScreenshotDir) {
+            $c = $gcdsWindow.Content; $gcdsWindow.Content = $null
+            $shot = New-Object System.Windows.Controls.Border; $shot.Background = Get-Brush 'B.Bg'; $shot.Child = $c
+            Save-DetachedImage -Path (Join-Path $ScreenshotDir 'gcds-check.png') -Element $shot -Width 780 -Height 720
+            $shot.Child = $null
+        }
+        try { $gcdsWindow.Close() } catch { }
+        Remove-Item -LiteralPath $gcdsXml -Force -ErrorAction SilentlyContinue
+        $ui.MailMicrosoftRadio.IsChecked = $true
+        Update-Ui
+        $notBack = @($msParts | Where-Object { [string]$ui[$_].Visibility -ne 'Visible' })
+        $script:GcdsLastCheck = $null
+        Update-GcdsStatus
+        Start-PlanCheck
+        $msOk = ([string]$state.Preflight.Settings.MailService -eq 'Microsoft' -and $ui.IdentityListBox.Text -notmatch 'gwhite' -and [string]$ui.GoogleCard.Visibility -eq 'Collapsed')
+        $log.Add("Google Workspace (GCDS): Microsoft 365 parts still shown '$($notHidden -join ', ')', Google parts shown $googleShown, mail-only account ready $planOk, GCDS file read $readOk (demo sample: '$demoWarn'), framed $gcdsFramed, bare links $($gcdsBare.Count), Microsoft 365 parts not back '$($notBack -join ', ')', Microsoft 365 again $msOk")
+        if ($notHidden.Count -or -not $googleShown -or -not $planOk -or -not $readOk -or -not $gcdsFramed -or $gcdsBare.Count -or $notBack.Count -or -not $msOk) { $ok = $false; $log.Add('Google Workspace (GCDS) mode did not work as expected.') }
+    }
+    catch { $ok = $false; $log.Add("Google Workspace (GCDS) failed: $($_.Exception.Message) $($_.ScriptStackTrace)") }
+    finally { if (-not $ui.MailMicrosoftRadio.IsChecked) { $ui.MailMicrosoftRadio.IsChecked = $true } }
     # Entries and choices survive a restart and an update: change them, save them the way the app
     # does, blank the form, read the file back as a new start would, and compare every field.
     try {
@@ -4351,7 +4426,7 @@ function Get-SettingsKey {
     # Fingerprint of everything that affects the plan. Apply is disabled if it changes after preflight.
     $source = if ($ui.UseCsvRadio.IsChecked) { 'csv:' + $ui.CsvBox.Text } else { 'list:' + $ui.IdentityListBox.Text }
     return @((Get-Directory), (Get-Change), $ui.OldDomainBox.Text.Trim(), $ui.NewDomainBox.Text.Trim(), [string]$ui.UpdateUpnBox.IsChecked,
-        (Get-ComboTag $ui.UpnModeBox 'KeepUpnPrefix'), (Get-ComboTag $ui.NewLocalPartBox 'Current'), $ui.RoutingDomainBox.Text.Trim(), $source, [string]$state.Demo) -join '|'
+        (Get-ComboTag $ui.UpnModeBox 'KeepUpnPrefix'), (Get-ComboTag $ui.NewLocalPartBox 'Current'), $ui.RoutingDomainBox.Text.Trim(), $source, [string]$state.Demo, (Get-MailService)) -join '|'
 }
 
 function Update-ConnectionText {
@@ -4523,7 +4598,7 @@ function Connect-Ad {
     if ($IfNeeded -and $c.AdConnected) { return }
 
     if ($state.Demo) {
-        $info = Connect-SmtpMigrationDemo
+        $info = Connect-DemoDirectory
     }
     else {
         $cred = $null
@@ -4581,13 +4656,13 @@ function Set-DemoMode {
     $state.Report = $null; $state.MbxPlan = $null; $state.Moves = $null
     Show-ToolsRows -Rows @() -Summary ''
     if ($On) {
-        Connect-SmtpMigrationDemo | Out-Null
+        Connect-DemoDirectory | Out-Null
         $window.Title = 'SMTP Migration Utility (DEMO MODE)'
         $ui.DemoBanner.Visibility = 'Visible'
         $ui.OldDomainBox.Text = 'old.example.com'
         $ui.NewDomainBox.Text = 'new.example.gov'
         $ui.UseListRadio.IsChecked = $true
-        $ui.IdentityListBox.Text = if ($ui.TargetCloudRadio.IsChecked) { $SmtpMigrationDemoCloudIdentifiers } else { $SmtpMigrationDemoIdentifiers }
+        $ui.IdentityListBox.Text = Get-DemoIdentifiers
         $ui.RoutingDomainBox.Text = 'tenant.mail.onmicrosoft.com'
         $ui.ToolsListBox.Text = "Jane Smith`r`nadoe`r`ncontractor1@old.example.com"
         Update-DomainInfo
@@ -4701,12 +4776,85 @@ function InModuleScopeResetAd {
 
 $targetChanged = {
     if ($state.Demo) {
-        $ui.IdentityListBox.Text = if ($ui.TargetCloudRadio.IsChecked) { $SmtpMigrationDemoCloudIdentifiers } else { $SmtpMigrationDemoIdentifiers }
+        $ui.IdentityListBox.Text = Get-DemoIdentifiers
     }
     Update-ApplyState
 }
 $ui.TargetAdRadio.Add_Checked($targetChanged)
 $ui.TargetCloudRadio.Add_Checked($targetChanged)
+
+# -----------------------------------------------------------------------------
+# Mail service: Microsoft 365 / Exchange, or Google Workspace through GCDS (1.5.0)
+# -----------------------------------------------------------------------------
+
+function Test-GoogleMode { return [bool]$ui.MailGoogleRadio.IsChecked }
+function Get-MailService { if (Test-GoogleMode) { return 'Google' } return 'Microsoft' }
+
+function Connect-DemoDirectory {
+    # The demo directory, with the Google Workspace sample accounts when that is the mail service.
+    return (Connect-SmtpMigrationDemo -Google:(Test-GoogleMode))
+}
+
+function Get-DemoIdentifiers {
+    if ($ui.TargetCloudRadio.IsChecked) { return $SmtpMigrationDemoCloudIdentifiers }
+    if (Test-GoogleMode) { return $SmtpMigrationDemoGoogleIdentifiers }
+    return $SmtpMigrationDemoIdentifiers
+}
+
+function Get-GcdsApplyWarnings {
+    # The GCDS warnings for the check and the apply confirmation: from the last check of the
+    # configuration file, or one asking for that check when it has not been done.
+    param([string]$NewDomain)
+    $r = $script:GcdsLastCheck
+    $config = $(if ($r) { $r.Config } else { $null })
+    return @(Get-SmtpMigrationGcdsFindings -Config $config -NewDomain $NewDomain | Where-Object { $_.Level -eq 'Warning' })
+}
+
+function Update-GcdsStatus {
+    $r = $script:GcdsLastCheck
+    if ($null -eq $r) { $ui.GcdsStatus.Text = 'GCDS settings not checked yet. Check them before the first batch.'; return }
+    $warn = @($r.Findings | Where-Object { $_.Level -eq 'Warning' })
+    $ui.GcdsStatus.Text = if ($warn.Count) { "$($warn.Count) GCDS setting(s) to look at before applying: $(($warn | ForEach-Object { $_.Title }) -join '; ')." } else { 'The GCDS settings this change depends on look right.' }
+}
+
+function Set-MailServiceView {
+    # Google Workspace through GCDS: the app changes Active Directory only, so the Microsoft 365
+    # parts (Exchange Online, hybrid routing, sending through Microsoft 365, the notice on outgoing
+    # mail, Entra Connect) are hidden, and the GCDS check takes their place.
+    $google = Test-GoogleMode
+    $ms = $(if ($google) { 'Collapsed' } else { 'Visible' })
+    $gv = $(if ($google) { 'Visible' } else { 'Collapsed' })
+    if ($google) {
+        if ($ui.TargetCloudRadio.IsChecked) { $ui.TargetAdRadio.IsChecked = $true }
+        if ($ui.ChangeRoutingRadio.IsChecked) { $ui.ChangeSmtpRadio.IsChecked = $true }
+    }
+    $ui.CloudCard.Visibility = $ms
+    $ui.GoogleCard.Visibility = $gv
+    foreach ($n in @('TargetCloudRadio', 'ChangeRoutingRadio', 'SyncServerField', 'SyncButton', 'ReconcileButton', 'SendNoticesButton', 'NotifyEveryoneHead', 'AnnounceButton', 'BannerButton')) { $ui[$n].Visibility = $ms }
+    $ui.GcdsNextPanel.Visibility = $gv
+    $ui.MailServiceHint.Text = if ($google) {
+        'The app changes mail and proxyAddresses in Active Directory and keeps the old address as an alias. Accounts that never had Exchange are read from mail. GCDS then renames each Google account at its next sync.'
+    }
+    else { 'Changes are made in Active Directory and Exchange Online, then reach Microsoft 365 with the next Entra Connect sync.' }
+    Update-GcdsStatus
+}
+
+$mailServiceChanged = {
+    Set-MailServiceView
+    if ($state.Demo -and -not $state.Busy) {
+        Clear-Plan
+        Connect-DemoDirectory | Out-Null
+        $ui.IdentityListBox.Text = Get-DemoIdentifiers
+        Update-DomainInfo
+    }
+    elseif ($state.Preflight -and [string]$state.Preflight.Settings.MailService -ne (Get-MailService)) { Clear-Plan }
+    Write-Log "Mail service: $(if (Test-GoogleMode) { 'Google Workspace (GCDS)' } else { 'Microsoft 365 or Exchange' })."
+    Update-ApplyState
+}
+$ui.MailMicrosoftRadio.Add_Checked($mailServiceChanged)
+$ui.MailGoogleRadio.Add_Checked($mailServiceChanged)
+$ui.GcdsCheckButton.Add_Click({ Show-GcdsCheck })
+$ui.GcdsCheckButton2.Add_Click({ Show-GcdsCheck })
 
 $toggleSource = {
     $csv = [bool]$ui.UseCsvRadio.IsChecked
@@ -4933,7 +5081,7 @@ $ui.SelfTestButton.Add_Click({
             $ui.PlanGrid.ItemsSource = $null
             $ui.PlanGrid.ItemsSource = $results
             # The self-test used the demo store; reset so real work starts clean.
-            if ($state.Demo) { Connect-SmtpMigrationDemo | Out-Null } else { InModuleScopeReset }
+            if ($state.Demo) { Connect-DemoDirectory | Out-Null } else { InModuleScopeReset }
             Update-ConnectionText
             if ($failed -eq 0) {
                 Set-Status "Self-test passed: all $($results.Count) checks." 100
@@ -5172,7 +5320,7 @@ function Start-PlanCheck {
             Write-Log "Check: $($targets.Count) account(s) in $dir, $old -> $new, changing $what$(if ($change -eq 'Smtp' -and $localPart -eq 'Username') { ', new address = logon name' })."
         }
 
-        $preflight = Invoke-SmtpMigrationPreflight -Directory $dir -Change $change -Targets $targets -OldDomain $old -NewDomain $new -UpdateUpn:$upn -UpnMode $mode -RoutingDomain $routingDomain -NewLocalPart $localPart -OnProgress $progressCallback
+        $preflight = Invoke-SmtpMigrationPreflight -Directory $dir -Change $change -Targets $targets -OldDomain $old -NewDomain $new -UpdateUpn:$upn -UpnMode $mode -RoutingDomain $routingDomain -NewLocalPart $localPart -MailService (Get-MailService) -OnProgress $progressCallback
 
         $folder = New-SmtpMigrationOutputFolder -Root $ui.OutputBox.Text.Trim() -Label $(if ($dir -eq 'EXO') { 'Cloud' } else { 'AD' })
         $paths = Save-SmtpMigrationPreflight -Preflight $preflight -OutputFolder $folder
@@ -5199,7 +5347,17 @@ function Start-PlanCheck {
 
         # Sign-in safety: is the new (or old) domain federated, or not verified in Microsoft 365?
         $state.SignInWarnings = @()
-        if (-not $routing) {
+        if (Test-GoogleMode) {
+            # Google Workspace: Microsoft's sign-in checks do not apply. The GCDS settings do, and
+            # they are shown again in the apply confirmation.
+            $state.SignInWarnings = @(Get-GcdsApplyWarnings -NewDomain $new)
+            foreach ($w in @($state.SignInWarnings)) { Write-Log "WARNING: $($w.Title). $($w.Text)" }
+            $serious = @($state.SignInWarnings | Where-Object { $_.Key -ne 'NoConfig' })
+            if ($serious.Count -gt 0) {
+                Show-Message -Title 'Check GCDS before you apply' -Icon 'Warning' -Text ((@($serious | ForEach-Object { "$($_.Title)`n$($_.Text)" }) -join "`n`n") + "`n`nNothing was changed. This is also shown again when you apply.")
+            }
+        }
+        elseif (-not $routing) {
             try { $state.SignInWarnings = @(Get-SmtpMigrationSignInWarnings -OldDomain $old -NewDomain $new -Directory $dir -ChangesUpn ($upn -or $change -eq 'UpnOnly')) }
             catch { Write-Log "Sign-in check: $($_.Exception.Message)" }
             foreach ($w in @($state.SignInWarnings)) { Write-Log "$(([string]$w.Level).ToUpperInvariant()): $($w.Title). $($w.Text)" }
@@ -5405,7 +5563,8 @@ $ui.ApplyButton.Add_Click({
         $where = if ($state.Demo) { 'the DEMO data' } elseif ((Get-Directory) -eq 'EXO') { "Exchange Online ($((Get-SmtpMigrationConnection).Organization))" } else { "Active Directory ($((Get-SmtpMigrationConnection).AdServer))" }
         $ask = "These $readyCount account(s) will be changed in $where. Each one is checked again just before it is changed and verified afterwards. You can undo the run from the backup."
         $signIn = @($state.SignInWarnings | Where-Object { $_ -and $_.Level -eq 'Warning' })
-        if ($signIn.Count -gt 0) { $ask += "`n`nSIGN-IN WARNING: " + (@($signIn | ForEach-Object { $_.Text }) -join "`n`n") }
+        if ($signIn.Count -gt 0 -and (Test-GoogleMode)) { $ask += "`n`nGCDS WARNING: " + (@($signIn | ForEach-Object { "$($_.Title). $($_.Text)" }) -join "`n`n") }
+        elseif ($signIn.Count -gt 0) { $ask += "`n`nSIGN-IN WARNING: " + (@($signIn | ForEach-Object { $_.Text }) -join "`n`n") }
         if (-not (Confirm-Action -Text $ask -Title "Change $readyCount account(s)?" -OkText "Change $readyCount account(s)" -Rows @(Get-ChangePreviewRows) -Path $state.Paths.BackupJson -Badge $(if ($state.Demo) { 'DEMO' } else { '' }))) {
             Write-Log 'Apply cancelled. Nothing was changed.'
             return
@@ -5434,7 +5593,8 @@ $ui.ApplyButton.Add_Click({
             Set-Status "Apply complete: $ok succeeded, $bad failed." 100
 
             if ($state.Batch) { Write-Log "Batch $($state.Batch.Name) applied. Choose 'Batches...' for the next one." }
-            $next = if ((Get-Directory) -eq 'AD') { "`n`nNext: click 'Run delta sync now' (or wait for the next automatic sync) so Microsoft 365 picks up the change." } else { '' }
+            $next = if (Test-GoogleMode) { "`n`nNext: in GCDS Configuration Manager run Simulate sync. It should list these accounts as updates, not as new users and deletions. Then run the sync, so Google and Password Sync use the new addresses." }
+            elseif ((Get-Directory) -eq 'AD') { "`n`nNext: click 'Run delta sync now' (or wait for the next automatic sync) so Microsoft 365 picks up the change." } else { '' }
             Show-Message "$ok account(s) changed and verified, $bad failed.$next`n`nTo undo, use the 'Undo a run' tab with:`n$($state.Paths.BackupJson)" -Icon $(if ($bad) { 'Warning' } else { 'Information' })
         }
     })

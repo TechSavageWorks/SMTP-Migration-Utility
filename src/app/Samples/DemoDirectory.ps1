@@ -6,6 +6,9 @@
 #                 frontdesk (mailbox in Microsoft 365), pat (on-prem mailbox with a wrong targetAddress)
 # Hybrid routing domain: tenant.mail.onmicrosoft.com
 # Exchange Online identifiers: info, projects, contractor1, jsmith (synced, so skipped)
+# Google Workspace (GCDS) demo, Connect-SmtpMigrationDemo -Google, adds accounts that never had
+# Exchange (address in mail only): gwhite, hlee (new address taken), noaddr (no address), kpark
+# (mail differs from the primary in proxyAddresses).
 
 function Get-SmtpMigrationDemoObjects {
     @(
@@ -85,8 +88,25 @@ function Get-SmtpMigrationDemoObjects {
     )
 }
 
+function Get-SmtpMigrationDemoGoogleObjects {
+    @(
+        # Never had Exchange: the address is in mail only.
+        New-SmtpMigrationFakeObject -Type User -SamAccountName 'gwhite' -Name 'Gina White' -UserPrincipalName 'gwhite@corp.local' -Mail 'gina.white@old.example.com'
+        New-SmtpMigrationFakeObject -Type User -SamAccountName 'hlee' -Name 'Henry Lee' -UserPrincipalName 'hlee@corp.local' -Mail 'henry.lee@old.example.com'
+        # Someone else already has henry.lee@new.example.gov in mail.
+        New-SmtpMigrationFakeObject -Type User -SamAccountName 'hlee2' -Name 'Henry Lee (Sales)' -UserPrincipalName 'hlee2@corp.local' -Mail 'henry.lee@new.example.gov'
+        # No address at all.
+        New-SmtpMigrationFakeObject -Type User -SamAccountName 'noaddr' -Name 'Nora Noaddress' -UserPrincipalName 'noaddr@corp.local'
+        # mail differs from the primary in proxyAddresses (GCDS reads mail).
+        New-SmtpMigrationFakeObject -Type User -SamAccountName 'kpark' -Name 'Kim Park' -UserPrincipalName 'kpark@corp.local' -Mail 'kpark@old.example.com' -ProxyAddresses @('SMTP:kim.park@old.example.com', 'smtp:kpark@old.example.com')
+    )
+}
+
 function Connect-SmtpMigrationDemo {
-    Connect-SmtpMigrationFakeDirectory -Objects (Get-SmtpMigrationDemoObjects) -UpnSuffixes @('corp.local', 'old.example.com', 'new.example.gov')
+    param([switch]$Google)
+    $objects = @(Get-SmtpMigrationDemoObjects)
+    if ($Google) { $objects += @(Get-SmtpMigrationDemoGoogleObjects) }
+    Connect-SmtpMigrationFakeDirectory -Objects $objects -UpnSuffixes @('corp.local', 'old.example.com', 'new.example.gov')
 }
 
 function Connect-SmtpMigrationDemoCloud {
@@ -107,6 +127,16 @@ mjones
 nobody
 frontdesk@old.example.com
 pat
+'@
+
+$SmtpMigrationDemoGoogleIdentifiers = @'
+# Demo identifiers for Google Workspace (GCDS). gwhite and hlee never had Exchange.
+jsmith
+gwhite
+hlee
+noaddr
+kpark
+sales
 '@
 
 $SmtpMigrationDemoCloudIdentifiers = @'

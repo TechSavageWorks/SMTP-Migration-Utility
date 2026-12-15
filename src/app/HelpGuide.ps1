@@ -124,6 +124,18 @@ function Get-HelpGuideTopics {
             Tips = @('Set your organization name once in Settings > Reports. It is shown above the title of every report you build.')
         },
         @{
+            Key = 'google'; Title = 'Google Workspace (GCDS)'; Stage = -1
+            Intro = 'For mail in Google Workspace that Google Cloud Directory Sync (GCDS) fills from Active Directory. The app changes Active Directory only: mail gets the new address, and proxyAddresses gets the new address as the primary and the old one as an alias. GCDS then renames each Google account at its next sync. Accounts that never had Exchange (an address in mail only) are handled too.'
+            Steps = @(
+                @{ Click = 'Google Workspace (synced by GCDS)'; Text = 'On the Connect page, under "Where is your mail?". The Microsoft 365 parts (Exchange Online, hybrid routing, sending through Microsoft 365, the notice on outgoing mail and Entra Connect) are hidden. Choose Microsoft 365 again to get them back.' },
+                @{ Click = 'Check GCDS setup...'; Text = 'Choose the GCDS configuration file (the .xml that Configuration Manager saves). The app reads which attribute GCDS takes the email address and aliases from, and whether a unique identifier is set. It changes nothing and keeps nothing from the file.' },
+                @{ Click = 'Unique identifier attribute'; Text = 'In Configuration Manager under User Accounts. Set it to objectGUID and run a sync before changing any address. Without it, GCDS treats a new address as a new person: it creates a second Google account and deletes or suspends the old one.' },
+                @{ Click = 'Google Admin console'; Text = 'Add and verify the new domain (Account > Domains) before the first sync. GCDS cannot give anyone an address on a domain Google does not know.' },
+                @{ Click = 'Apply, then Simulate sync'; Text = 'After each batch, run Simulate sync in Configuration Manager. It should list the accounts as updates, not as new users and deletions. Then run the sync.' }
+            )
+            Tips = @('Google Password Sync finds people by mail, so run GCDS straight after each batch.', 'Undo puts mail and proxyAddresses back. Run GCDS again afterwards so Google follows.', 'Notices for each person still work as files and Outlook drafts.')
+        },
+        @{
             Key = 'trouble'; Title = 'If something looks wrong'; Stage = -1
             Intro = 'Most surprises are explained by the row itself.'
             Steps = @(

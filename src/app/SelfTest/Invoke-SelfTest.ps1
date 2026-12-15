@@ -287,6 +287,54 @@ function Invoke-SmtpMigrationSelfTest {
         & $assert ($c.RecipientTypeDetails -eq 'UserMailbox') 'mailbox type not restored'
     }
 
+    & $test 'Google Workspace (GCDS): accounts with an address in mail only, apply, then undo' {
+        Connect-SmtpMigrationDemo -Google | Out-Null
+        $ms = @(Invoke-SmtpMigrationPreflight -Targets (Import-SmtpMigrationTargets -Identity $SmtpMigrationDemoGoogleIdentifiers) -OldDomain $old -NewDomain $new).Plan
+        & $assert ((& $find $ms 'gwhite').Status -eq 'SKIP') 'without Google mode a mail-only account must still be skipped'
+        $p = Invoke-SmtpMigrationPreflight -MailService Google -Targets (Import-SmtpMigrationTargets -Identity $SmtpMigrationDemoGoogleIdentifiers) -OldDomain $old -NewDomain $new
+        $plan = @($p.Plan)
+        $g = & $find $plan 'gwhite'
+        & $assert ($g.Status -eq 'READY' -and $g.CurrentPrimarySMTP -eq 'gina.white@old.example.com' -and $g.ProposedPrimarySMTP -eq 'gina.white@new.example.gov' -and $g.PrimarySource -eq 'mail') "gwhite: $($g.Status) $($g.Reason)"
+        & $assert ((& $find $plan 'hlee').Status -eq 'SKIP' -and (& $find $plan 'hlee').Reason -like '*already used*') 'a new address held in mail by someone else was not caught'
+        & $assert ((& $find $plan 'noaddr').Status -eq 'SKIP' -and (& $find $plan 'noaddr').Reason -like '*no email address*') 'an account with no address was not skipped'
+        & $assert ((& $find $plan 'kpark').Status -eq 'READY' -and (& $find $plan 'kpark').Reason -like '*GCDS reads mail*') 'mail different from the primary not noted'
+        & $assert ((& $find $plan 'jsmith').Status -eq 'READY' -and -not (& $find $plan 'jsmith').PrimarySource) 'an Exchange-style account must work as before'
+        & $assert ($p.Settings.MailService -eq 'Google') 'mail service not recorded'
+        $threw = $false; try { Invoke-SmtpMigrationPreflight -MailService Google -Directory EXO -Targets @() -OldDomain $old -NewDomain $new | Out-Null } catch { $threw = $true }
+        & $assert $threw 'Google mode must refuse Exchange Online'
+        $before = @(Get-SmtpMigrationFakeObject -ObjectGUID $g.ObjectGUID)[0]
+        $paths = Save-SmtpMigrationPreflight -Preflight $p -OutputFolder (Join-Path $outRoot 'google')
+        $r = @(Invoke-SmtpMigrationApply -Preflight $p -Confirmation 'APPLY')
+        $rg = @($r | Where-Object { $_.ObjectGUID -eq $g.ObjectGUID })[0]
+        & $assert ($rg.Result -eq 'SUCCESS') "gwhite apply failed: $($rg.Error)"
+        $after = @(Get-SmtpMigrationFakeObject -ObjectGUID $g.ObjectGUID)[0]
+        & $assert ($after.mail -eq 'gina.white@new.example.gov') 'mail not updated'
+        & $assert ($after.proxyAddresses -ccontains 'SMTP:gina.white@new.example.gov' -and $after.proxyAddresses -ccontains 'smtp:gina.white@old.example.com') "proxyAddresses wrong: $(@($after.proxyAddresses) -join ', ')"
+        $rb = @(Get-SmtpMigrationRollbackPlan -BackupPath $paths.BackupJson)
+        $rr = @(Invoke-SmtpMigrationRollback -RollbackPlan $rb -Confirmation 'ROLLBACK')
+        & $assert (@($rr | Where-Object { $_.Result -ne 'RESTORED' }).Count -eq 0) ("undo failed: " + (($rr | ForEach-Object { $_.Error }) -join ' '))
+        $back = @(Get-SmtpMigrationFakeObject -ObjectGUID $g.ObjectGUID)[0]
+        & $assert ($back.mail -eq $before.mail -and @($back.proxyAddresses).Count -eq 0) "not restored exactly: mail '$($back.mail)', proxyAddresses '$(@($back.proxyAddresses) -join ', ')'"
+        # A stale plan writes nothing: mail changed after the check.
+        $p2 = Invoke-SmtpMigrationPreflight -MailService Google -Targets @(Import-SmtpMigrationTargets -Identity 'gwhite') -OldDomain $old -NewDomain $new
+        Set-SmtpMigrationFakeObjectValue -ObjectGUID $p2.Plan[0].ObjectGUID -Property mail -Value 'someone.else@old.example.com'
+        $r2 = @(Invoke-SmtpMigrationApply -Preflight $p2 -Confirmation 'APPLY')
+        & $assert ($r2[0].Result -eq 'FAILED' -and $r2[0].PartialChange -eq 'No') 'a stale mail-only plan was applied'
+    }
+
+    & $test 'Google Workspace (GCDS): the configuration check reads the settings that matter' {
+        $good = '<config><plugin class="com.google.usersyncapp.plugin.ldap.LDAPPlugin"><config><emailAttrName>mail</emailAttrName><aliasEmailAttrNames>proxyAddresses</aliasEmailAttrNames><uniqueIdAttrName>objectGUID</uniqueIdAttrName></config></plugin><plugin class="com.google.usersyncapp.plugin.google.GooglePlugin"><config><domain>example.com</domain></config></plugin></config>'
+        $c = Read-SmtpMigrationGcdsConfig -Xml $good
+        & $assert ($c.EmailAttribute -eq 'mail' -and @($c.AliasAttributes) -contains 'proxyAddresses' -and $c.UniqueIdAttribute -eq 'objectGUID' -and $c.GoogleDomain -eq 'example.com') 'settings not read'
+        $f = @(Get-SmtpMigrationGcdsFindings -Config $c -NewDomain $new)
+        & $assert (@($f | Where-Object { $_.Level -eq 'Warning' }).Count -eq 0) "a good configuration got warnings: $(($f | Where-Object { $_.Level -eq 'Warning' } | ForEach-Object { $_.Title }) -join '; ')"
+        $bad = Read-SmtpMigrationGcdsConfig -Xml '<config><plugin class="x.ldap.LDAPPlugin"><config><emailAttrName>userPrincipalName</emailAttrName><aliasEmailAttrNames>otherMailbox</aliasEmailAttrNames></config></plugin></config>'
+        $keys = @(Get-SmtpMigrationGcdsFindings -Config $bad -NewDomain $new | Where-Object { $_.Level -eq 'Warning' } | ForEach-Object { $_.Key })
+        & $assert ($keys -contains 'EmailOther' -and $keys -contains 'AliasOther' -and $keys -contains 'UniqueIdMissing') "warnings missing: $($keys -join ', ')"
+        $threw = $false; try { Read-SmtpMigrationGcdsConfig -Xml '<!DOCTYPE x [<!ENTITY e SYSTEM "file:///c:/windows/win.ini">]><config>&e;</config>' | Out-Null } catch { $threw = $true }
+        & $assert $threw 'a DTD was accepted'
+    }
+
     try { Remove-Item -LiteralPath $outRoot -Recurse -Force -ErrorAction SilentlyContinue } catch { }
 
     foreach ($r in $results) { $r }

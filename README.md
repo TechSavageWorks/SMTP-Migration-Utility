@@ -47,6 +47,7 @@ For IT staff who need to change an organization's email domain without scripting
 - **Pick OUs and groups from the real directory:** browse the OU tree or search it, and search for groups by name, instead of typing distinguished names.
 - **Three ways to choose accounts:** a CSV (the app saves a **sample CSV** to start from), a typed list, or every account still on the old domain within an OU or group.
 - **Old addresses keep working:** the new address becomes the reply-from address and every old address stays as an alias.
+- **Google Workspace through GCDS:** choose **Google Workspace (synced by GCDS)** under **Where is your mail?** on Connect. The app changes `mail` and `proxyAddresses` in Active Directory (accounts that never had Exchange are read from `mail`), keeps the old address as an alias, and Google Cloud Directory Sync renames each Google account at its next sync. **Check GCDS setup...** reads your GCDS configuration file and warns when the email, alias or unique identifier settings would turn an address change into a new Google account. The Microsoft 365-only parts are hidden in this mode.
 
 ### Safety
 
@@ -182,6 +183,7 @@ Expand a screenshot to view it here without leaving the README.
 | Active Directory | An account allowed to change those users and groups. Adding a UPN suffix needs an Enterprise Admin (or delegated rights on the Partitions container). |
 | Exchange Online | Windows PowerShell 5.1 and .NET Framework 4.7.2 or later (Server 2012 needs both installed), the ExchangeOnlineManagement module (the **Install module** button) and an Exchange admin account. |
 | Delta sync button | PowerShell remoting on the Entra Connect server, and admin rights there. |
+| Google Workspace (GCDS) | GCDS set to read the email address from `mail`, with a unique identifier attribute (such as `objectGUID`), and the new domain verified in the Google Admin console. Nothing connects to Google; run GCDS (Simulate first) after each batch. |
 | Exchange Server reports and tools | Exchange "Organization Management" ("View-Only Organization Management" is enough for reports), and the server reachable on `http://server/PowerShell/`. |
 
 The **Check this PC** button tells you what is missing. Automated tests run on Windows PowerShell 5.1 (Windows Server 2022/2025). Windows PowerShell 3.0 on Server 2012 is supported by design but has not been tested on a real Server 2012 machine yet.
