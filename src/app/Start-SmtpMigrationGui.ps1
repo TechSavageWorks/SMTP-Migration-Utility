@@ -3641,6 +3641,10 @@ function Invoke-SmokeAndScreenshots {
             # that keeps hold of the mouse; that is how 1.1.1 to 1.1.3 shipped the fault.)
             $realClick = {
                 param($Target)
+                # The chip must be on screen for a real click to reach it: on a short screen (the
+                # release runner's is 1024 x 720) the Connect page has to scroll to it first.
+                $Target.BringIntoView()
+                Wait-UiMilliseconds 120
                 $pt = $Target.PointToScreen((New-Object System.Windows.Point(($Target.ActualWidth / 2), ($Target.ActualHeight / 2))))
                 [void][SmtpMigrationUtility.Shell]::SetCursorPos([int]$pt.X, [int]$pt.Y)
                 Wait-UiMilliseconds 80
