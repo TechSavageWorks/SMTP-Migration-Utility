@@ -1,0 +1,16 @@
+# Gotchas
+
+Moved word for word from `AGENTS.md` on 2026-12-15 so `AGENTS.md` stays short enough for every agent to load whole. These rules still apply. The short working rules are in [`AGENTS.md`](../../AGENTS.md); every moved section is listed in [the index](README.md).
+
+## Gotchas
+
+- Windows PowerShell 5.1 with `$ErrorActionPreference = 'Stop'` turns any stderr line from a native tool (`gh`, `git`, `az`, `sign`) into a terminating error, even with `2>$null`. Workflow steps set `'Continue'` and check `$LASTEXITCODE`. A step also fails with the last native command's exit code, so a step whose last native call may expectedly fail ends with `exit 0`.
+- Never `Install-Module` in a workflow: on the self-hosted Windows runners (service accounts, no interactive host, no NuGet provider) PowerShellGet's NuGet bootstrap prompt fails with a NullReferenceException. `scripts/install-pester.ps1` downloads the pinned Pester from the PowerShell Gallery into the runner tool cache and prints the manifest path to import. Likewise no `actions/setup-python` (its installer needs admin rights, and BUILDVM01 has no Python): `scripts/install-python.ps1` unpacks the pinned nuget.org CPython (SHA-256 checked) into the tool cache and puts it on PATH; a new Python version needs its new hash.
+- The self-hosted Windows runners run as services with no interactive desktop (1024 x 768 screen, real mouse clicks never arrive), so the package and window test (`tests/Test-Package.ps1`, `--smoke-test`) cannot pass there. In `ci.yml` the routed `windows` job builds and runs Pester and the self-test, and the `window-test` job runs the package test on GitHub-hosted `windows-latest` with those builds. `release.yml` still runs `Test-Package.ps1 -Signed` on the routed runner; a release routed to a self-hosted runner will fail that check until it gets the same split.
+- Objects from `New-Object` stored into an `object`-typed slot (for example `ResourceDictionary`) stay wrapped in a PSObject; WPF then sees text. Store `$x.PSObject.BaseObject`.
+- `@()` around a `List[object]` made with `New-Object` (directly or read back from a hashtable) throws "Argument types do not match" in Windows PowerShell 5.1 and PowerShell 7. Store `.ToArray()` where a caller will wrap it in `@()` (1.2.0's fix buttons on "Show who has it" did not appear because of this).
+- A method that returns a value (for example `Dispatcher.Invoke`) inside a callback adds that value to the calling function's output. Discard it with `[void]` or `$null =`.
+
+- A raised event (`RaiseEvent`) does not test a real click: a control can keep hold of the mouse (a `TextBox` does once its text changes during the click), and then every later click goes to it. That was the real cause of "Copied" staying on the first domain in 1.1.0 to 1.1.3. Anything clickable gets a real-mouse check in the window test (`SetCursorPos` and `mouse_event`, two controls in a row), with a control that shows the test can fail.
+
+- In an event handler, read the sender from `param($src, $e)`, never from `$this`: handlers created by the same line of code all acted on the first control (the 1.1.0 "Copied" bug). The window test raises real events on a control that is not the first of its kind.
