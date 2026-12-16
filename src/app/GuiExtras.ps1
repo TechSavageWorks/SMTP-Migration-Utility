@@ -3665,7 +3665,7 @@ function Invoke-GcdsCheck {
     $source = ''
     if ($Path) { $config = Read-SmtpMigrationGcdsConfig -Path $Path; $source = $Path }
     elseif ($state.Demo) { $config = Read-SmtpMigrationGcdsConfig -Xml $script:GcdsDemoXml; $source = 'Demo: a sample GCDS configuration' }
-    $findings = @(Get-SmtpMigrationGcdsFindings -Config $config -NewDomain $NewDomain)
+    $findings = @(Get-SmtpMigrationGcdsFindings -Config $config -NewDomain $NewDomain -DomainSource 'Step 2 (New domain)')
     if ($null -ne $config) { $script:GcdsLastCheck = @{ Config = $config; Findings = $findings; Source = $source } }
     foreach ($f in $findings) { if ($f.Level -eq 'Warning') { Write-Log "GCDS check: $($f.Title)." } }
     return @{ Config = $config; Findings = $findings; Source = $source }

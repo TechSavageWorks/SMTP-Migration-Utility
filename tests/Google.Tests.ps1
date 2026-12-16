@@ -116,6 +116,14 @@ Describe 'GCDS configuration check (read-only)' {
         $f[1].Title | Should -Match 'new\.example\.gov'
     }
 
+    It 'says where the new domain came from, and names none when none is set' {
+        $f = @(Get-SmtpMigrationGcdsFindings -Config $null -NewDomain 'new.example.gov' -DomainSource 'Step 2 (New domain)')
+        $f[1].Text | Should -Match 'new\.example\.gov is the new domain set in Step 2'
+        $none = @(Get-SmtpMigrationGcdsFindings -Config $null -NewDomain '' -DomainSource 'Step 2 (New domain)')
+        $none[1].Title | Should -Be 'Add the new domain to Google first'
+        $none[1].Text | Should -Match 'No new domain is set in Step 2'
+    }
+
     It 'refuses a DTD, an empty file and a file that is not XML' {
         { Read-SmtpMigrationGcdsConfig -Xml '<!DOCTYPE x [<!ENTITY e SYSTEM "file:///c:/windows/win.ini">]><config>&e;</config>' } | Should -Throw
         { Read-SmtpMigrationGcdsConfig -Xml '' } | Should -Throw '*empty*'
