@@ -14,10 +14,20 @@ These names are not secrets. The workflow signs in with **OIDC** (`azure/login@v
 
 ## What is signed
 
-1. Every `*.ps1`, `*.psm1` and `*.psd1` under `src/app/`, **before** they are embedded, so the unpacked scripts also run where Group Policy enforces `AllSigned` or `RemoteSigned`.
+1. Every `*.ps1`, `*.psm1` and `*.psd1` under `src/app/` that changed since the latest release (the others keep the signature they have), **before** they are embedded, so the unpacked scripts also run where Group Policy enforces `AllSigned` or `RemoteSigned`.
 2. `SmtpMigrationUtility.exe`.
 
 Each signature is checked (`Valid` and timestamped) before the release continues, and `tests/Test-Package.ps1 -Signed` checks the signed exe.
+
+## Never sign the same file twice
+
+The owner's rule (2026-12-30): a file that is already signed and has not changed is never signed again. Every signature counts toward the account's monthly allowance, which all his apps share.
+
+`scripts/Restore-SignedScripts.ps1` reads the signed scripts back out of the latest published program, which carries them byte for byte, and puts them in place before the build. Only scripts that changed since that release are signed. A copy counts only when it is the exact script plus a `Valid`, timestamped signature from the expected signer.
+
+When a script has **not** changed since the release but no signed copy can be used, the build stops before it signs anything. Find out why (line endings, the program's name, the signer); don't work around it. To sign all of them again on purpose, run the workflow by hand with **resign_scripts** ticked.
+
+CI runs `scripts/Test-SignedScriptReuse.ps1` against the published release. It uses no signature.
 
 ## One-time setup for this repository (done 2026-12-03)
 
