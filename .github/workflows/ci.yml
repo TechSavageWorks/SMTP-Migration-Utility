@@ -150,6 +150,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Signed scripts are reused from the published release (signs nothing)
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @(Get-ChildItem .\src\app -Recurse -File -Include *.ps1, *.psm1, *.psd1 | ForEach-Object { $_.FullName })
+          .\scripts\Test-SignedScriptReuse.ps1 -Files $files -Repository '${{ github.repository }}' -Asset SmtpMigrationUtility.exe
       - name: Get the builds and the exact source they embed
         uses: actions/download-artifact@v4
         with:

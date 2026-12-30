@@ -13,6 +13,10 @@ on:
         description: Build, sign and check without publishing
         type: boolean
         default: false
+      resign_scripts:
+        description: Sign every script again, even those the latest release already has signed
+        type: boolean
+        default: false
 permissions:
   contents: write
   actions: read
@@ -140,14 +144,19 @@ jobs:
           $ErrorActionPreference = 'Continue'  # native tools write to stderr; exit codes are checked
           # Signed scripts also run where Group Policy enforces AllSigned or RemoteSigned.
           $files = @(Get-ChildItem .\src\app -Recurse -File -Include *.ps1, *.psm1, *.psd1 | ForEach-Object { $_.FullName })
-          sign code artifact-signing --artifact-signing-endpoint $env:SIGN_ENDPOINT --artifact-signing-account $env:SIGN_ACCOUNT --artifact-signing-certificate-profile $env:SIGN_PROFILE --azure-credential-type azure-cli --timestamp-url $env:SIGN_TIMESTAMP_URL --timestamp-digest SHA256 --file-digest SHA256 --description 'SMTP Migration Utility' --description-url 'https://github.com/${{ github.repository }}' @files
-          if ($LASTEXITCODE -ne 0) { throw 'Script signing failed' }
+          # Never sign again what is already signed: unchanged scripts come out of the latest
+          # release, and the build stops here when that fails (docs/CODE_SIGNING.md).
+          $toSign = @(.\scripts\Restore-SignedScripts.ps1 -Files $files -Repository '${{ github.repository }}' -Asset SmtpMigrationUtility.exe -SignAll:('${{ inputs.resign_scripts }}' -eq 'true'))
+          if ($toSign.Count) {
+            sign code artifact-signing --artifact-signing-endpoint $env:SIGN_ENDPOINT --artifact-signing-account $env:SIGN_ACCOUNT --artifact-signing-certificate-profile $env:SIGN_PROFILE --azure-credential-type azure-cli --timestamp-url $env:SIGN_TIMESTAMP_URL --timestamp-digest SHA256 --file-digest SHA256 --description 'SMTP Migration Utility' --description-url 'https://github.com/${{ github.repository }}' @toSign
+            if ($LASTEXITCODE -ne 0) { throw 'Script signing failed' }
+          }
           foreach ($f in $files) {
             $s = Get-AuthenticodeSignature -FilePath $f
             if ($s.Status -ne 'Valid') { throw "$f is not validly signed: $($s.Status) $($s.StatusMessage)" }
             if (-not $s.TimeStamperCertificate) { throw "$f has no timestamp" }
           }
-          Write-Output "Signed $($files.Count) scripts."
+          Write-Output "$($files.Count) scripts are signed, $($toSign.Count) of them in this run."
 
       - name: Build the executable
         shell: powershell
