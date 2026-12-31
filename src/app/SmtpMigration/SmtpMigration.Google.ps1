@@ -146,8 +146,16 @@ function Get-SmtpMigrationGcdsFindings {
         no file was given) into findings for an address change. Level is Ok, Info or
         Warning. A Warning means the change can go wrong in Google as GCDS is set up now.
     #>
-    param($Config, [string]$OldDomain, [string]$NewDomain)
+    param($Config, [string]$OldDomain, [string]$NewDomain, [string]$DomainSource)
+    # The domain is whatever the caller has set (in the window, the New domain field of
+    # Step 2); the words say where it came from, so a remembered value is never a surprise.
     $new = $(if ($NewDomain) { $NewDomain } else { 'the new domain' })
+    $from = $(if ($DomainSource) { " in $DomainSource" } else { '' })
+    $domainText = $(if ($NewDomain) {
+        "$NewDomain is the new domain set$from. It must be added and verified in the Google Admin console (Account > Domains) before GCDS runs. Otherwise GCDS cannot give anyone an address on it."
+    } else {
+        "No new domain is set$from yet. Whatever domain you move to must be added and verified in the Google Admin console (Account > Domains) before GCDS runs. Otherwise GCDS cannot give anyone an address on it."
+    })
 
     if ($null -eq $Config) {
         New-MigGcdsFinding 'Warning' 'NoConfig' 'GCDS settings not checked' 'Choose the GCDS configuration file (the .xml that Configuration Manager saves) to check the settings below. Until then, confirm them by hand in Configuration Manager under User Accounts.'
@@ -183,12 +191,12 @@ function Get-SmtpMigrationGcdsFindings {
         }
 
         if ([string]$Config.GoogleDomain) {
-            New-MigGcdsFinding 'Info' 'Domain' "Google domain in the file: $($Config.GoogleDomain)" "$new must be added and verified in the Google Admin console (Account > Domains) before GCDS runs. Otherwise GCDS cannot give anyone an address on it."
+            New-MigGcdsFinding 'Info' 'Domain' "Google domain in the file: $($Config.GoogleDomain)" $domainText
         }
     }
 
     if (-not $Config -or -not [string]$Config.GoogleDomain) {
-        New-MigGcdsFinding 'Info' 'Domain' "Add $new to Google first" "$new must be added and verified in the Google Admin console (Account > Domains) before GCDS runs. Otherwise GCDS cannot give anyone an address on it."
+        New-MigGcdsFinding 'Info' 'Domain' "Add $new to Google first" $domainText
     }
     New-MigGcdsFinding 'Info' 'Simulate' 'Simulate before each sync' 'After each batch, run Simulate sync in Configuration Manager. It should list the changed accounts as updates. If it wants to add users and delete or suspend others, stop and fix the unique identifier setting first.'
     New-MigGcdsFinding 'Info' 'PasswordSync' 'Password Sync finds people by mail' 'Google Password Sync looks people up by mail. Run GCDS straight after each batch, so the Google account has the new address before anyone changes a password.'
